@@ -35,6 +35,8 @@ before(async () => {
       NODE_ENV: "development",
       PUBLIC_URL: "https://noggin.test",
       BREVO_API_KEY: "",
+      // Earlier tests send 5 links; the last test needs the 7th refused.
+      NOGGIN_MAIL_PER_HOUR: "6",
       DATABASE_URL: "",
     },
     stdio: ["ignore", "pipe", "ignore"],
@@ -132,4 +134,15 @@ test("a magic link signs in once, and is not a reset link", async () => {
   assert.match(res.headers.get("set-cookie"), /HttpOnly; SameSite=Lax/, "same cookie as a normal login")
   assert.equal((await me(jarOf(res))).user.email, email)
   assert.equal((await post("magic", { token })).status, 400, "single use")
+})
+
+test("links stop once the hourly send cap is reached, with the same answer", async () => {
+  const email = "capped@example.com"
+  await post("signup", { email, password: "capped password" })
+  await linkFor("magic", email)
+  const seen = log.length
+  const res = await post("magic-request", { email })
+  assert.equal(res.status, 200)
+  await new Promise((r) => setTimeout(r, 300))
+  assert.doesNotMatch(log.slice(seen), /dev magic link/)
 })

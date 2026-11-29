@@ -47,8 +47,10 @@ test("tracking is bounded, so an open route cannot grow it forever", () => {
 test("the caller is identified by something they cannot choose", () => {
   const sock = { remoteAddress: "203.0.113.9" }
 
-  // Cloudflare sets this, and the origin is only reachable through the tunnel.
-  assert.equal(clientIp({ headers: { "cf-connecting-ip": "198.51.100.7" }, socket: sock }), "198.51.100.7")
+  // Cloudflare sets this, and the tunnel reaches the origin over loopback.
+  assert.equal(clientIp({ headers: { "cf-connecting-ip": "198.51.100.7" }, socket: { remoteAddress: "127.0.0.1" } }), "198.51.100.7")
+  // From anywhere else it is just a header the caller typed.
+  assert.equal(clientIp({ headers: { "cf-connecting-ip": "198.51.100.7" }, socket: sock }), "203.0.113.9")
 
   // Anyone can send X-Forwarded-For, so it is ignored unless configured. That
   // is the difference between a limiter and a free identity per request.

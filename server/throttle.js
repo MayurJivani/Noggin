@@ -93,7 +93,9 @@ export class Throttle {
  * socket address alone would put the whole internet in one bucket — and then a
  * single attacker locks out every real host. `CF-Connecting-IP` is set by
  * Cloudflare and cannot be forged by the client *provided the origin is only
- * reachable through the tunnel*, which is how this is deployed.
+ * reachable through the tunnel*, which is how this is deployed. It is only read
+ * when the socket is loopback (a local proxy in front): a caller reaching the
+ * port directly could otherwise name a fresh address per request.
  *
  * `X-Forwarded-For` is only read when `NOGGIN_TRUST_PROXY` says to, because any
  * client can send that header: trusting it by default would hand an attacker a
@@ -104,15 +106,16 @@ export class Throttle {
  */
 export function clientIp(req, { trustProxy = process.env.NOGGIN_TRUST_PROXY === "1" } = {}) {
   const h = req.headers ?? {}
-  const cf = String(h["cf-connecting-ip"] ?? "").trim()
+  const raw = req.socket?.remoteAddress ?? ""
+  const loopback = raw === "127.0.0.1" || raw === "::1" || raw === "::ffff:127.0.0.1"
+  const cf = loopback ? String(h["cf-connecting-ip"] ?? "").trim() : ""
   if (cf) return cf
   if (trustProxy) {
     const fwd = String(h["x-forwarded-for"] ?? "").split(",")[0].trim()
     if (fwd) return fwd
   }
-  const raw = req.socket?.remoteAddress ?? ""
   // Loopback tells us nothing when a proxy is in front, and grouping every
   // caller under it is the lockout this function exists to avoid.
-  if (!raw || raw === "127.0.0.1" || raw === "::1" || raw === "::ffff:127.0.0.1") return null
+  if (!raw || loopback) return null
   return raw
 }

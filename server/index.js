@@ -781,6 +781,8 @@ const ADMIN_EMAIL = "mayur@futile.studio"
 
 const loginLimit = new Throttle({ limit: 8, windowMs: 15 * 60_000 })
 const addressLimit = new Throttle({ limit: 40, windowMs: 15 * 60_000 })
+// One bucket for every link mailed, so a list of emails cannot burn the Brevo quota.
+const sendLimit = new Throttle({ limit: Number(process.env.NOGGIN_MAIL_PER_HOUR) || 100, windowMs: 60 * 60_000 })
 
 /**
  * Refuse, and say for how long.
@@ -830,6 +832,8 @@ async function sendLink(kind, email) {
   const user = await getStore().findUserByEmail(email)
   if (!user) return
   if (!PUBLIC_URL) return console.error("[mail] PUBLIC_URL is not set, no link sent")
+  if (sendLimit.retryAfter("all")) return console.error(`[mail] hourly send cap reached, no ${kind} link for ${user.email}`)
+  sendLimit.fail("all")
   const token = newSessionToken()
   await getStore().createEmailToken(user.id, kind, hashToken(token), Date.now() + LINK_TTL_MS[kind])
   const url = `${PUBLIC_URL}/${kind}#${token}`

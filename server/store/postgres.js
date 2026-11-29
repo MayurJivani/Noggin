@@ -8,11 +8,18 @@
  * performs and cost a migration every time a clue grows a field. The columns
  * beside `data` exist so the pickers can list without parsing every document.
  */
+import { readFileSync } from "node:fs"
 import postgres from "postgres"
 import { boardSummary, roomSummary, safeKey } from "./files.js"
 
-export async function createPostgresStore(url) {
-  const sql = postgres(url, { max: 8, onnotice: () => {} })
+export async function createPostgresStore(url, sql = postgres(url, { max: 8, onnotice: () => {} })) {
+  // The image can ship before deploy.sh reruns schema.sql, and a refused boot
+  // falls back to the empty file store. schema.sql is all IF NOT EXISTS, so apply it here.
+  try {
+    await sql.unsafe(readFileSync(new URL("../schema.sql", import.meta.url), "utf8")).simple()
+  } catch (err) {
+    console.error(`[noggin] could not apply schema.sql (${err.message})`)
+  }
 
   // Fail here rather than at the first save. A host who set DATABASE_URL and
   // forgot to run schema.sql should be told at boot, not halfway through a game.

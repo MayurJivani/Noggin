@@ -17,6 +17,7 @@ process.env.NOGGIN_ROOM_DIR = path.join(dir, "rooms")
 process.env.NOGGIN_DATA_DIR = path.join(dir, "boards")
 process.env.NOGGIN_USER_DIR = path.join(dir, "users")
 const { createFileStore } = await import("../server/store/files.js")
+const { createPostgresStore } = await import("../server/store/postgres.js")
 
 const roomFile = (code) => path.join(dir, "rooms", `${code}.json`)
 const write = (code, savedAt) => {
@@ -66,4 +67,14 @@ test("a snapshot with no savedAt is treated as ancient, not as new", async (t) =
   // is missing is the failure mode this sweep exists to stop.
   write("EEEE", undefined)
   assert.equal(await store.sweepRooms(Date.now()), 1)
+})
+
+test("postgres applies schema.sql at boot, so a new image does not need deploy.sh first", async () => {
+  const ran = []
+  // A database that only has a table once the schema has been sent.
+  const sql = () => Promise.resolve([{ ok: ran.some((q) => q.includes("noggin_email_tokens")) }])
+  sql.unsafe = (text) => ({ simple: async () => ran.push(text) })
+  sql.end = async () => {}
+  const store = await createPostgresStore("postgres://test", sql)
+  assert.equal(store.kind, "postgres")
 })
