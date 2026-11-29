@@ -36,6 +36,20 @@ CREATE TABLE IF NOT EXISTS noggin_sessions (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Password reset and sign-in links sent by email. Only the SHA-256 is kept,
+-- and a row is spent once used_at is set.
+CREATE TABLE IF NOT EXISTS noggin_email_tokens (
+  id         bigserial   PRIMARY KEY,
+  user_id    text        NOT NULL REFERENCES noggin_users(id) ON DELETE CASCADE,
+  kind       text        NOT NULL CHECK (kind IN ('reset', 'magic')),
+  token_hash text        NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL,
+  used_at    timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS noggin_email_tokens_user_idx ON noggin_email_tokens (user_id, kind);
+
 CREATE INDEX IF NOT EXISTS noggin_sessions_user_idx    ON noggin_sessions (user_id);
 CREATE INDEX IF NOT EXISTS noggin_sessions_expires_idx ON noggin_sessions (expires_at);
 

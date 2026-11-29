@@ -18,6 +18,7 @@ const CLUE_DIR = path.resolve(process.env.NOGGIN_CLUE_DIR ?? path.join(ROOT, "da
 const USER_DIR = path.resolve(process.env.NOGGIN_USER_DIR ?? path.join(ROOT, "data", "users"))
 /** Sessions are one small file, rewritten whole — there are never many. */
 const SESSION_FILE = path.join(USER_DIR, "sessions.json")
+const EMAIL_TOKEN_FILE = path.join(USER_DIR, "email-tokens.json")
 
 mkdirSync(BOARD_DIR, { recursive: true })
 mkdirSync(ROOM_DIR, { recursive: true })
@@ -76,7 +77,7 @@ function readAll(dir) {
     return out
   }
   for (const name of names) {
-    if (!name.endsWith(".json") || name === "sessions.json") continue
+    if (!name.endsWith(".json") || name === "sessions.json" || name === "email-tokens.json") continue
     const file = path.join(dir, name)
     const value = readJson(file)
     if (value) out.push({ value, at: statSync(file).mtimeMs })
@@ -291,6 +292,31 @@ export function createFileStore() {
       delete all[tokenHash]
       writeJson(SESSION_FILE, all)
       return true
+    },
+
+    /** A new link of one kind voids the older unused ones, so only the latest email works. */
+    async createEmailToken(userId, kind, tokenHash, expiresAt) {
+      const now = Date.now()
+      const all = {}
+      // Spent and expired rows are dropped here rather than swept on a timer.
+      for (const [hash, row] of Object.entries(readJson(EMAIL_TOKEN_FILE) ?? {})) {
+        if (row.usedAt || row.expiresAt <= now) continue
+        if (row.userId === userId && row.kind === kind) continue
+        all[hash] = row
+      }
+      all[tokenHash] = { userId, kind, expiresAt, createdAt: now }
+      writeJson(EMAIL_TOKEN_FILE, all)
+      return true
+    },
+
+    /** Spend a link. Read and write are synchronous, so no other request runs in between. */
+    async consumeEmailToken(tokenHash, kind) {
+      const all = readJson(EMAIL_TOKEN_FILE) ?? {}
+      const row = all[tokenHash]
+      if (!row || row.kind !== kind || row.usedAt || row.expiresAt <= Date.now()) return null
+      row.usedAt = Date.now()
+      writeJson(EMAIL_TOKEN_FILE, all)
+      return row.userId
     },
 
     async close() {},

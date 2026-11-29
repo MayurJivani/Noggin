@@ -22,7 +22,8 @@ export async function createPostgresStore(url) {
        AND to_regclass('public.noggin_users')    IS NOT NULL
        AND to_regclass('public.noggin_sessions') IS NOT NULL
        AND to_regclass('public.noggin_results')  IS NOT NULL
-       AND to_regclass('public.noggin_clues')    IS NOT NULL AS ok
+       AND to_regclass('public.noggin_clues')    IS NOT NULL
+       AND to_regclass('public.noggin_email_tokens') IS NOT NULL AS ok
   `
   if (!ok) {
     await sql.end({ timeout: 5 }).catch(() => {})
@@ -265,6 +266,28 @@ export async function createPostgresStore(url) {
     async deleteSession(tokenHash) {
       const rows = await sql`DELETE FROM noggin_sessions WHERE token_hash = ${tokenHash} RETURNING token_hash`
       return rows.length > 0
+    },
+
+    /** A new link of one kind voids the older unused ones, so only the latest email works. */
+    async createEmailToken(userId, kind, tokenHash, expiresAt) {
+      await sql.begin(async (tx) => {
+        await tx`UPDATE noggin_email_tokens SET used_at = now() WHERE user_id = ${userId} AND kind = ${kind} AND used_at IS NULL`
+        await tx`
+          INSERT INTO noggin_email_tokens (user_id, kind, token_hash, expires_at)
+          VALUES (${userId}, ${kind}, ${tokenHash}, ${new Date(expiresAt)})
+        `
+      })
+      return true
+    },
+
+    /** Spend a link. One statement, so two clicks racing cannot both win. Returns the user id or null. */
+    async consumeEmailToken(tokenHash, kind) {
+      const rows = await sql`
+        UPDATE noggin_email_tokens SET used_at = now()
+        WHERE token_hash = ${tokenHash} AND kind = ${kind} AND used_at IS NULL AND expires_at > now()
+        RETURNING user_id
+      `
+      return rows[0]?.user_id ?? null
     },
 
     async close() {

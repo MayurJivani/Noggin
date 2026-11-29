@@ -46,6 +46,19 @@ test("old saved games are swept and recent ones are not", async (t) => {
   assert.equal(await store.sweepRooms(now - 30 * day), 0)
 })
 
+test("an emailed link expires and is spent once", async (t) => {
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = createFileStore()
+  await store.createEmailToken("u_1", "reset", "stale", Date.now() - 1)
+  assert.equal(await store.consumeEmailToken("stale", "reset"), null, "expired")
+
+  await store.createEmailToken("u_1", "reset", "fresh", Date.now() + 60_000)
+  assert.equal(await store.consumeEmailToken("fresh", "magic"), null, "wrong kind")
+  assert.equal(await store.consumeEmailToken("fresh", "reset"), "u_1")
+  assert.equal(await store.consumeEmailToken("fresh", "reset"), null, "already used")
+  assert.equal(await store.countUsers(), 0, "the token file is not read as an account")
+})
+
 test("a snapshot with no savedAt is treated as ancient, not as new", async (t) => {
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const store = createFileStore()

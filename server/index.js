@@ -23,6 +23,7 @@ import { WebSocket, WebSocketServer } from "ws"
 import * as G from "./game.js"
 import { Throttle, clientIp } from "./throttle.js"
 import { getStore, initStore, safeKey } from "./store/index.js"
+import { createMailer, layout, passwordReset } from "./mail/mailer.js"
 import {
   SESSION_COOKIE,
   SESSION_TTL_MS,
@@ -36,6 +37,7 @@ import {
   publicUser,
   sessionCookie,
   validateCredentials,
+  validatePassword,
   verifyPassword,
   verifyRecoveryCode,
 } from "./auth.js"
@@ -81,6 +83,12 @@ function median(values) {
  * takes an explicit opt-in to let anyone else.
  */
 const ALLOW_SIGNUP = process.env.NOGGIN_ALLOW_SIGNUP === "1"
+
+const PRODUCTION = process.env.NODE_ENV === "production"
+/** Where emailed links point. Never taken from the Host header, which the caller controls. */
+const PUBLIC_URL = (process.env.PUBLIC_URL || (PRODUCTION ? "" : "http://localhost:4331")).replace(/\/+$/, "")
+const mail = createMailer({ apiKey: process.env.BREVO_API_KEY, from: process.env.MAIL_FROM || undefined, app: "Noggin" })
+const LINK_TTL_MS = { reset: 60 * 60_000, magic: 15 * 60_000 }
 
 if (!existsSync(UPLOAD_DIR)) mkdirSync(UPLOAD_DIR, { recursive: true })
 
@@ -817,6 +825,31 @@ function recordSuccess(keys) {
   if (keys.address) addressLimit.clear(keys.address)
 }
 
+/** Mint a link and mail it. Unknown emails get nothing, silently. */
+async function sendLink(kind, email) {
+  const user = await getStore().findUserByEmail(email)
+  if (!user) return
+  if (!PUBLIC_URL) return console.error("[mail] PUBLIC_URL is not set, no link sent")
+  const token = newSessionToken()
+  await getStore().createEmailToken(user.id, kind, hashToken(token), Date.now() + LINK_TTL_MS[kind])
+  const url = `${PUBLIC_URL}/${kind}#${token}`
+  const minutes = LINK_TTL_MS[kind] / 60_000
+  const message =
+    kind === "reset"
+      ? passwordReset({ app: "Noggin", url, minutes })
+      : layout({
+          app: "Noggin",
+          subject: "Your Noggin sign-in link",
+          title: "Sign in to Noggin",
+          lines: ["Use the button below to sign in. No password needed."],
+          button: { label: "Sign in", url },
+          note: `The link works for ${minutes} minutes and only once. If it was not you, ignore this email.`,
+        })
+  await mail.send(user.email, message)
+  // Links are credentials: only ever printed on a dev machine with no mail key.
+  if (!mail.enabled && !PRODUCTION) console.log(`[mail] dev ${kind} link for ${user.email}: ${url}`)
+}
+
 async function handleAuth(req, res, url, me) {
   const json = jsonFor(req)
   const store = getStore()
@@ -904,6 +937,55 @@ async function handleAuth(req, res, url, me) {
     console.log(`[auth] password reset for ${user.email} (${killed} session(s) ended)`)
 
     return startSession(res, req, user.id, { user: publicUser(user), recoveryCode: next })
+  }
+
+  /**
+   * Ask for a reset or sign-in link by email. The answer is the same whether or
+   * not the account exists, and the lookup and the send happen after it, so the
+   * timing says nothing either.
+   */
+  if ((route === "reset-request" || route === "magic-request") && req.method === "POST") {
+    let payload
+    try {
+      payload = JSON.parse(await readBody(req, 8 * 1024))
+    } catch {
+      return json(res, 400, { error: "Bad request." })
+    }
+    const email = String(payload?.email ?? "").trim().toLowerCase().slice(0, 200)
+    if (!email) return json(res, 400, { error: "Enter your email." })
+    // Every request counts: each one can send an email.
+    const keys = attemptKeys(req, route, email)
+    const wait = throttled(keys)
+    if (wait) return tooMany(res, req, wait)
+    recordFailure(keys)
+
+    sendLink(route === "reset-request" ? "reset" : "magic", email).catch((err) => console.error(`[mail] ${route} failed:`, err.message))
+    return json(res, 200, { ok: true })
+  }
+
+  if ((route === "reset" || route === "magic") && req.method === "POST") {
+    let payload
+    try {
+      payload = JSON.parse(await readBody(req, 8 * 1024))
+    } catch {
+      return json(res, 400, { error: "Bad request." })
+    }
+    const token = String(payload?.token ?? "")
+    if (!token || token.length > 100) return json(res, 400, { error: "That link is not valid." })
+    // Checked before the token is spent, so a short password does not burn the link.
+    const pw = route === "reset" ? validatePassword(payload?.password) : null
+    if (pw?.error) return json(res, 400, { error: pw.error })
+
+    const userId = await store.consumeEmailToken(hashToken(token), route)
+    const user = userId && (await store.findUserById(userId))
+    if (!user) return json(res, 400, { error: "That link has expired or was already used." })
+
+    if (route === "reset") {
+      await store.updateUser(user.id, { passwordHash: await hashPassword(pw.password) })
+      const killed = await store.deleteSessionsForUser(user.id)
+      console.log(`[auth] password reset by email for ${user.email} (${killed} session(s) ended)`)
+    }
+    return startSession(res, req, user.id, { user: publicUser(user) })
   }
 
   if (route === "login" && req.method === "POST") {

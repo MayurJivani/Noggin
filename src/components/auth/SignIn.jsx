@@ -27,16 +27,27 @@ export function SignIn({ auth, what = "host a game" }) {
    * it takes over the screen rather than sitting in a corner.
    */
   const [recovery, setRecovery] = useState(null)
+  const [sent, setSent] = useState(false)
 
   const signup = mode === "signup" && auth.signupOpen
   const forgot = mode === "forgot"
+  // "reset" or "magic": only an email is asked for, and a link is mailed.
+  const emailLink = mode === "reset" || mode === "magic" ? mode : null
+  const go = (next) => {
+    setError(null)
+    setSent(false)
+    setMode(next)
+  }
 
   const submit = async (e) => {
     e.preventDefault()
     setBusy(true)
     setError(null)
     try {
-      if (forgot) setRecovery((await auth.forgot(email, code, password)).recoveryCode)
+      if (emailLink) {
+        await auth.sendLink(emailLink, email)
+        setSent(true)
+      } else if (forgot) setRecovery((await auth.forgot(email, code, password)).recoveryCode)
       else if (signup) setRecovery((await auth.signup(email, password, name)).recoveryCode)
       else await auth.login(email, password)
     } catch (err) {
@@ -75,6 +86,16 @@ export function SignIn({ auth, what = "host a game" }) {
                 Create account
               </Tab>
             </div>
+          )}
+
+          {emailLink && (
+            <p className="rounded-lg border border-edge bg-black/25 px-3 py-2 text-[11px] leading-relaxed text-muted">
+              {sent
+                ? "If that email has an account here, a link is on its way. Check your inbox."
+                : emailLink === "reset"
+                  ? "Enter your email and we'll send a link to choose a new password."
+                  : "Enter your email and we'll send a link that signs you in."}
+            </p>
           )}
 
           {forgot && (
@@ -119,38 +140,53 @@ export function SignIn({ auth, what = "host a game" }) {
             </label>
           )}
 
-          <label className="block">
-            <div className="label mb-1">{forgot ? "New password" : "Password"}</div>
-            <input
-              className="field"
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={signup || forgot ? "new-password" : "current-password"}
-              placeholder={signup || forgot ? "At least 8 characters" : "••••••••"}
-            />
-          </label>
+          {!emailLink && (
+            <label className="block">
+              <div className="label mb-1">{forgot ? "New password" : "Password"}</div>
+              <input
+                className="field"
+                type="password"
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete={signup || forgot ? "new-password" : "current-password"}
+                placeholder={signup || forgot ? "At least 8 characters" : "••••••••"}
+              />
+            </label>
+          )}
 
           {error && <div className="text-xs text-bad">{error}</div>}
 
           <button className="btn btn-gold w-full py-2.5" disabled={busy}>
-            {busy ? "…" : forgot ? "Set a new password" : signup ? "Create account" : "Sign in"}
+            {busy
+              ? "…"
+              : emailLink
+                ? sent
+                  ? "Send again"
+                  : emailLink === "reset"
+                    ? "Send reset link"
+                    : "Email me a sign-in link"
+                : forgot
+                  ? "Set a new password"
+                  : signup
+                    ? "Create account"
+                    : "Sign in"}
           </button>
 
-          <button
-            type="button"
-            className="w-full text-center text-[0.7rem] text-faint transition-colors hover:text-muted"
-            onClick={() => {
-              setError(null)
-              setMode(forgot ? "login" : "forgot")
-            }}
-          >
-            {forgot ? "← Back to signing in" : "Forgotten your password?"}
-          </button>
+          {mode === "login" || signup ? (
+            <div className="flex justify-between gap-3">
+              <LinkButton onClick={() => go("reset")}>Forgot password?</LinkButton>
+              <LinkButton onClick={() => go("magic")}>Email me a sign-in link</LinkButton>
+            </div>
+          ) : (
+            <>
+              {emailLink === "reset" && <LinkButton onClick={() => go("forgot")}>Have a recovery code instead?</LinkButton>}
+              <LinkButton onClick={() => go("login")}>← Back to signing in</LinkButton>
+            </>
+          )}
 
-          {!auth.signupOpen && !forgot && (
+          {!auth.signupOpen && mode === "login" && (
             <p className="text-center text-[0.7rem] leading-relaxed text-faint">
               Signups are closed on this server. Set <code className="text-muted">NOGGIN_ALLOW_SIGNUP=1</code> to open them.
             </p>
@@ -222,6 +258,12 @@ function RecoveryCode({ code }) {
     </div>
   )
 }
+
+const LinkButton = ({ onClick, children }) => (
+  <button type="button" className="w-full text-center text-[0.7rem] text-faint transition-colors hover:text-muted" onClick={onClick}>
+    {children}
+  </button>
+)
 
 const Tab = ({ on, onClick, children }) => (
   <button

@@ -79,11 +79,24 @@ export function useAuth() {
     [post],
   )
 
+  /** kind is "reset" or "magic". The relay answers the same for any email. */
+  const sendLink = useCallback((kind, email) => post(`${kind}-request`, { email }), [post])
+
+  /** Spend an emailed link: sets a new password (reset) or just signs in (magic). */
+  const redeem = useCallback(
+    async (kind, token, password) => {
+      const j = await post(kind, { token, password })
+      setUser(j.user)
+      return j.user
+    },
+    [post],
+  )
+
   const logout = useCallback(async () => {
     await post("logout").catch(() => {})
     setUser(null)
     await refresh()
   }, [post, refresh])
 
-  return { user, ready, signupOpen, offline, login, signup, forgot, logout, refresh }
+  return { user, ready, signupOpen, offline, login, signup, forgot, sendLink, redeem, logout, refresh }
 }

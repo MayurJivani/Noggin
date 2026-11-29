@@ -1,0 +1,9 @@
+---
+import Layout from "../layouts/Layout.astro"
+import { EmailLink } from "../components/auth/EmailLink"
+import "../styles/global.css"
+---
+
+<Layout title="NOGGIN’ new password">
+  <EmailLink client:only="react" kind="reset" />
+</Layout>

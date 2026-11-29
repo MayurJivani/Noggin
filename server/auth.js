@@ -96,10 +96,16 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function validateCredentials({ email, password, name }) {
   const e = String(email ?? "").trim().toLowerCase()
   if (!EMAIL.test(e) || e.length > 200) return { error: "That doesn't look like an email address." }
+  const pw = validatePassword(password)
+  if (pw.error) return pw
+  return { email: e, password: pw.password, name: String(name ?? "").trim().slice(0, 40) || e.split("@")[0] }
+}
+
+export function validatePassword(password) {
   const pw = String(password ?? "")
   if (pw.length < 8) return { error: "Use at least 8 characters." }
   if (pw.length > 200) return { error: "That password is too long." }
-  return { email: e, password: pw, name: String(name ?? "").trim().slice(0, 40) || e.split("@")[0] }
+  return { password: pw }
 }
 
 // ── Cookies ──────────────────────────────────────────────────────────────────
