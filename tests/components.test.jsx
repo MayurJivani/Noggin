@@ -544,3 +544,11 @@ test("ClueCard hides the question and media when someone buzzed with hideOnBuzz"
   assert.ok(revealedCard.includes("Secret question"))
   assert.ok(revealedCard.includes("Secret answer"))
 })
+
+test("the big screen does not hide a nitro clue with hideOnBuzz on", async () => {
+  // The nitro's finder holds the buzz, which read as "someone buzzed" and blanked the TV.
+  const { clueHiddenOn } = await import("../src/components/display/DisplayStage.jsx")
+  const buzzed = { revealed: false, settings: { hideOnBuzz: true }, buzzer: { winner: "p1" }, wager: null }
+  assert.equal(clueHiddenOn(buzzed), true)
+  assert.equal(clueHiddenOn({ ...buzzed, wager: { playerId: "p1", amount: 100 } }), false)
+})

@@ -333,7 +333,7 @@ function Stage({ code, state, connected, error, audioOn, spectator, broadcasting
                 wagerName={wagerName}
                 timer={timer}
                 now={() => Date.now()}
-                clueHidden={!state.revealed && !!state.settings?.hideOnBuzz && !!buzzer?.winner}
+                clueHidden={clueHiddenOn(state)}
               />
             )}
           </div>
@@ -553,6 +553,9 @@ function Lobby({ code, codeHidden, spectator, broadcasting, players, teams, titl
   )
 }
 
+// Mirrors the server's `buzzedOut`: a nitro's finder holds the buzz, but the clue is theirs to read.
+export const clueHiddenOn = (state) => !state.revealed && !state.wager && !!state.settings?.hideOnBuzz && !!state.buzzer?.winner
+
 /**
  * Sudden death, on the big screen.
  *
@@ -564,7 +567,7 @@ function Lobby({ code, codeHidden, spectator, broadcasting, players, teams, titl
 function Tiebreak({ state, rows }) {
   const tb = state.tiebreak
   const name = (id) => rows.find((r) => r.id === id)?.name ?? "?"
-  const clueHidden = !state.revealed && !!state.settings?.hideOnBuzz && !!state.buzzer?.winner
+  const clueHidden = clueHiddenOn(state)
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-[3vmin] px-[6vmin] text-center">
