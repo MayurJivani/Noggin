@@ -406,6 +406,49 @@ export function clueFromBankShape(entry, value) {
   }
 }
 
+/** Every Question Pool id a board already uses. */
+export function poolIdsOf(board) {
+  const ids = new Set()
+  for (const r of board.rounds ?? []) for (const c of r.categories ?? []) for (const cl of c.clues ?? []) if (cl.poolId) ids.add(cl.poolId)
+  if (board.final?.poolId) ids.add(board.final.poolId)
+  return ids
+}
+
+/**
+ * Drop pool questions into a round: into the empty tiles of one category, top
+ * down, or into a new category when `catIndex` is null. Questions the board
+ * already has are skipped; the tile's value and Nitro flag stay the board's.
+ *
+ * @returns {{ board, added: number, skipped: number, overflow: number }}
+ */
+export function addPoolQuestions(board, roundIndex, catIndex, questions, newTitle = "") {
+  const round = board.rounds[roundIndex]
+  if (!round) return { board, added: 0, skipped: 0, overflow: questions.length }
+  const have = poolIdsOf(board)
+  const fresh = questions.filter((q) => !have.has(q.id))
+  const skipped = questions.length - fresh.length
+  let categories = round.categories
+  let ci = catIndex
+  if (ci == null) {
+    categories = [...categories, makeCategory(newTitle, round.values)]
+    ci = categories.length - 1
+  }
+  const queue = [...fresh]
+  const cat = categories[ci]
+  const clues = cat.clues.map((cl) => {
+    if (cl.prompt.trim() || cl.media || !queue.length) return cl
+    const q = queue.shift()
+    return { ...cl, prompt: q.prompt, answer: q.answer, media: null, answerMedia: null, poolId: q.id }
+  })
+  categories = categories.map((c, i) => (i === ci ? { ...c, clues } : c))
+  return {
+    board: patchRound(board, roundIndex, { categories }),
+    added: fresh.length - queue.length,
+    skipped,
+    overflow: queue.length,
+  }
+}
+
 /**
  * Boards grouped by the heading they were filed under.
  *

@@ -1,9 +1,13 @@
 ---
 import Layout from "../layouts/Layout.astro"
 import { ResetLinks } from "../components/admin/ResetLinks"
+import { ModApp } from "../components/community/ModApp"
 import "../styles/global.css"
 ---
 
 <Layout title="NOGGIN’ — admin">
+  <div class="px-4">
+    <ModApp client:only="react" />
+  </div>
   <ResetLinks client:only="react" />
 </Layout>

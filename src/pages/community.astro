@@ -1,0 +1,9 @@
+---
+import Layout from "../layouts/Layout.astro"
+import { BoardsApp } from "../components/community/BoardsApp"
+import "../styles/global.css"
+---
+
+<Layout title="NOGGIN’ — Community Boards">
+  <BoardsApp client:only="react" />
+</Layout>

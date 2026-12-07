@@ -65,6 +65,8 @@ function HostDesk({ auth }) {
   useEffect(() => {
     const wanted = new URLSearchParams(location.search).get("board")
     if (!wanted) return
+    // The board asked for wins over a fresh room's empty one, whichever arrives first.
+    adopted.current = true
     fetch(`${getRelayOrigin()}/boards/${encodeURIComponent(wanted)}`, { credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => j?.board && setBoard(j.board))

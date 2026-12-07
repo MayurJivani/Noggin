@@ -258,7 +258,7 @@ export function settleWindow(room) {
 const byCorrected = (a, b) => a.adjusted - b.adjusted || a.ms - b.ms
 
 let seq = 0
-const uid = (prefix) => `${prefix}_${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
+export const uid = (prefix) => `${prefix}_${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 // ── Board construction ───────────────────────────────────────────────────────
 
@@ -368,6 +368,9 @@ export function tiebreakClue(room) {
 export const tiebreaksLeft = (room) =>
   (room.board.tiebreaks ?? []).filter((t, i) => i >= (room.tiebreakIndex ?? 0) && t.prompt?.trim()).length
 
+/** The Question Pool id a clue was taken from. Absent rather than null, so older boards keep their exact shape. */
+const poolRef = (cl) => (typeof cl?.poolId === "string" && /^q_[\w-]{1,40}$/.test(cl.poolId) ? { poolId: cl.poolId } : {})
+
 export function makeBoard() {
   return {
     id: uid("b"),
@@ -428,6 +431,12 @@ export function normaliseBoard(raw) {
     answerMedia: media(raw.final?.answerMedia),
     seconds: Math.max(5, Math.min(num(raw.final?.seconds, 30), 600)),
     enabled: !!raw.final?.enabled,
+    ...poolRef(raw.final),
+  }
+  // Which public board this one was copied from, so its plays can be counted.
+  const from = raw.copiedFrom
+  if (typeof from?.publicId === "string" && /^[\w-]{1,40}$/.test(from.publicId)) {
+    board.copiedFrom = { publicId: from.publicId, title: str(from.title, 80) }
   }
 
   /*
@@ -471,6 +480,7 @@ export function normaliseBoard(raw) {
           // saved game does not lose its marked tiles.
           nitro: !!(cl?.nitro ?? cl?.dailyDouble),
           status: cl?.status === CLUE_STATUS.PLAYED ? CLUE_STATUS.PLAYED : CLUE_STATUS.OPEN,
+          ...poolRef(cl),
         })),
       })),
     }

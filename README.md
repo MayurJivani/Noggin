@@ -42,7 +42,9 @@ Every screen, every rule and the reasoning behind each one is in **[HOW-IT-WORKS
 | `/podium` | one player's booth | Their name and their score, filling the screen |
 | `/watch` | someone not in the room | The same stage as the TV, without the wake lock or the join tone |
 | `/survey` | the public | The page for actually asking people the survey round questions |
-| `/admin` | the one admin account | Password reset links, without a shell |
+| `/pool` | anyone | The Question Pool: search, filter and read every public question |
+| `/community` | anyone | Community Boards: boards hosts chose to publish. `?b=<id>` opens one |
+| `/admin` | the one admin account | Moderation queue, discovery runs, password reset links |
 
 ## What it does
 
@@ -63,6 +65,7 @@ Every screen, every rule and the reasoning behind each one is in **[HOW-IT-WORKS
 | [Saving and resuming](HOW-IT-WORKS.md#saving-a-game-for-later) | Autosaved, and a live room always beats its saved copy |
 | [Reconnection](HOW-IT-WORKS.md#reconnection) | Same seat, name and score after a lock screen or a dead wifi |
 | [Podium and scoreboard](HOW-IT-WORKS.md#podium-and-scoreboard-screens) | Read-only views for spare screens |
+| [Question Pool and Community Boards](HOW-IT-WORKS.md#question-pool-and-community-boards) | Publish a board, reuse other people's questions, copy a public board. Postgres only |
 | [Sound](HOW-IT-WORKS.md#sound) | Synthesised buzz, verdict and countdown. Sample soundboard is off until you add MP3s, see [public/sfx/README.md](public/sfx/README.md) |
 
 ## Stack
@@ -131,7 +134,7 @@ psql "$DATABASE_URL" -f server/schema.sql        # create the tables first
 DATABASE_URL=postgres://user:pass@localhost:5432/noggin npm run dev
 ```
 
-`server/schema.sql` covers accounts, sessions, boards and rooms, and is safe to re-run, including on a database created before accounts existed. If `DATABASE_URL` is set but the tables are missing, the relay says so loudly and falls back to files rather than failing halfway through a game.
+`server/schema.sql` covers accounts, sessions, boards, rooms, and the Question Pool and Community Boards tables, and is safe to re-run, including on a database created before accounts existed. If `DATABASE_URL` is set but the tables are missing, the relay says so loudly and falls back to files rather than failing halfway through a game.
 
 With no `DATABASE_URL`, boards live in `data/boards/`, saved rooms in `data/rooms/`, uploads in `uploads/`. All gitignored. Saved games are swept after 30 days by default.
 
@@ -156,6 +159,7 @@ Copy `.env.example` to `.env`. Everything is optional: with nothing set, Noggin 
 | `NOGGIN_CLUE_DIR` | `./data/clues` | clues (file backend) |
 | `NOGGIN_USER_DIR` | `./data/users` | accounts and sessions (file backend) |
 | `NOGGIN_DIST_DIR` | `./dist` | built site the relay serves in production |
+| `NOGGIN_DISCOVERY` | on | `0` stops the background question discovery (Postgres only) |
 | `PUBLIC_WS_URL` | unset | override the relay origin (tunnels, reverse proxies) |
 
 ## Tests
@@ -165,6 +169,15 @@ npm test
 ```
 
 `tests/game.test.js` drives the rules engine directly: buzzer ordering, penalties, scoring, Nitro wagers, round rollover, and what each role is allowed to see. `tests/relay.test.js` boots a real relay and runs a round over real sockets with a host, a big screen and two phones, then proves the parts that matter once this is on a public URL: a stranger cannot list, read, resume or delete your games, signed-out clients get nothing privileged, and a controller key works until the host revokes it.
+
+`tests/pool.test.js` covers the pool rules with no database: duplicate detection, validation, the public snapshot and importing into a board. `tests/community.test.js` boots a relay against a real Postgres and checks publishing, privacy, ID enumeration, moderation, rate limits and discovery with a stubbed source. It needs a throwaway database and is skipped without one:
+
+```sh
+docker run -d --rm --name noggin-test-db -e POSTGRES_PASSWORD=test -e POSTGRES_DB=noggin -p 127.0.0.1:5499:5432 postgres:17-alpine
+NOGGIN_TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5499/noggin npm test
+```
+
+It drops and recreates the `public` schema of that database, so never point it at a real one.
 
 There is also a load test: one host and N phones in one room against a real relay, reporting join time, state fan-out, buzz round trips and the relay's CPU and memory.
 

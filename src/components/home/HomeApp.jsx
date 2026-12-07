@@ -68,6 +68,19 @@ export function HomeApp() {
       <Backdrop veins={8} glow={4} />
 
       <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-[min(92vw,max(64rem,74vw))] flex-col justify-center px-4 py-10 sm:px-8 sm:py-14">
+        <nav aria-label="Main" className="mb-8 flex justify-center">
+          <div className="flex rounded-lg border border-edge p-0.5 text-xs">
+            <a href="/" aria-current="page" className="rounded-md bg-gold/15 px-3 py-1.5 text-gold">
+              Play
+            </a>
+            <a href="/pool" className="rounded-md px-3 py-1.5 text-muted transition-colors hover:text-ink">
+              Question Pool
+            </a>
+            <a href="/community" className="rounded-md px-3 py-1.5 text-muted transition-colors hover:text-ink">
+              Community Boards
+            </a>
+          </div>
+        </nav>
         <header className="flex flex-col items-center text-center">
           {/* One fluid size: the ring is drawn in `em`, so the whole wordmark
               tracks the viewport rather than sitting at a fixed 96px in the

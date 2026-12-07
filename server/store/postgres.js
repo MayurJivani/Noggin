@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs"
 import postgres from "postgres"
 import { boardSummary, roomSummary, safeKey } from "./files.js"
+import { createCommunityStore } from "./community.js"
 
 export async function createPostgresStore(url, sql = postgres(url, { max: 8, onnotice: () => {} })) {
   // The image can ship before deploy.sh reruns schema.sql, and a refused boot
@@ -39,6 +40,7 @@ export async function createPostgresStore(url, sql = postgres(url, { max: 8, onn
 
   return {
     kind: "postgres",
+    community: createCommunityStore(sql),
     describe: () => `postgres (${url.replace(/\/\/[^@]*@/, "//***@")})`,
 
     async saveBoard(board) {
@@ -71,9 +73,9 @@ export async function createPostgresStore(url, sql = postgres(url, { max: 8, onn
     async listBoards(ownerId) {
       if (!ownerId) return []
       const rows = await sql`
-        SELECT data FROM noggin_boards WHERE owner_id = ${ownerId} ORDER BY updated_at DESC LIMIT 200
+        SELECT data, visibility FROM noggin_boards WHERE owner_id = ${ownerId} ORDER BY updated_at DESC LIMIT 200
       `
-      return rows.map((r) => boardSummary(r.data))
+      return rows.map((r) => ({ ...boardSummary(r.data), visibility: r.visibility }))
     },
 
     async saveRoom(snapshot) {

@@ -124,3 +124,151 @@ CREATE TABLE IF NOT EXISTS noggin_clues (
 );
 
 CREATE INDEX IF NOT EXISTS noggin_clues_owner_idx ON noggin_clues (owner_id, saved_at DESC);
+
+-- ── Community Boards and the Question Pool ──────────────────────────────────
+-- See COMMUNITY.md. Publication lives in columns beside the board, never in
+-- `data`: the builder rewrites `data` on every keystroke, and a board must not
+-- become public, or stop being public, because of an autosave.
+
+-- Private unless the owner publishes. `public_id` is random and only exists
+-- while the board is public; unpublishing clears it, so an old link dies.
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'private'
+  CHECK (visibility IN ('private', 'public'));
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS public_id text UNIQUE;
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS published_at timestamptz;
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS public_updated_at timestamptz;
+-- What the public sees: a snapshot taken when the owner publishes or presses
+-- Update, so a half-typed clue in the builder never goes out on autosave.
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS public_data jsonb;
+-- description, credit, eventType, tags, categoryMap (see cleanPublishMeta)
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS public_meta jsonb NOT NULL DEFAULT '{}';
+-- A moderator can take a public board down without touching its owner's copy.
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS mod_status text NOT NULL DEFAULT 'published'
+  CHECK (mod_status IN ('published', 'flagged', 'archived'));
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS play_count integer NOT NULL DEFAULT 0;
+-- Derived on every sync, so the directory can filter without opening documents.
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS pub_categories text[] NOT NULL DEFAULT '{}';
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS pub_questions integer NOT NULL DEFAULT 0;
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS pub_difficulty smallint;
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS pub_stats jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE noggin_boards ADD COLUMN IF NOT EXISTS pub_text text NOT NULL DEFAULT '';
+
+CREATE INDEX IF NOT EXISTS noggin_boards_public_idx ON noggin_boards (published_at DESC) WHERE visibility = 'public';
+CREATE INDEX IF NOT EXISTS noggin_boards_pub_search_idx ON noggin_boards USING gin (to_tsvector('simple', pub_text)) WHERE visibility = 'public';
+
+-- One row per question. A board keeps its own copy of every clue; this is the
+-- library those copies come from and contribute to.
+CREATE TABLE IF NOT EXISTS noggin_questions (
+  id             text PRIMARY KEY,
+  prompt         text        NOT NULL,
+  answer         text        NOT NULL,
+  alt_answers    text[]      NOT NULL DEFAULT '{}',
+  explanation    text        NOT NULL DEFAULT '',
+  category       text        NOT NULL,
+  difficulty     smallint    NOT NULL DEFAULT 2 CHECK (difficulty BETWEEN 1 AND 3),
+  tags           text[]      NOT NULL DEFAULT '{}',
+  collections    text[]      NOT NULL DEFAULT '{}',
+  origin         text        NOT NULL CHECK (origin IN ('community', 'discovered')),
+  status         text        NOT NULL DEFAULT 'pending'
+                   CHECK (status IN ('pending', 'published', 'flagged', 'rejected', 'archived')),
+  -- verified: a moderator checked it. sourced: machine-checked against its
+  -- cited source. community: from a published board, unchecked.
+  verification   text        NOT NULL DEFAULT 'unverified'
+                   CHECK (verification IN ('verified', 'sourced', 'community', 'unverified')),
+  -- [{ title, url, license, retrievedAt }]
+  sources        jsonb       NOT NULL DEFAULT '[]',
+  norm_prompt    text        NOT NULL,
+  norm_answer    text        NOT NULL,
+  search_text    text        NOT NULL DEFAULT '',
+  -- A moderator hint, never an automatic merge.
+  similar_to     text,
+  contributor_id text        REFERENCES noggin_users(id) ON DELETE SET NULL,
+  first_board_id text,
+  discovery_key  text UNIQUE,
+  uses           integer     NOT NULL DEFAULT 0,
+  plays          integer     NOT NULL DEFAULT 0,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  updated_at     timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (norm_prompt, norm_answer)
+);
+
+CREATE INDEX IF NOT EXISTS noggin_questions_status_idx   ON noggin_questions (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS noggin_questions_category_idx ON noggin_questions (category, difficulty) WHERE status = 'published';
+CREATE INDEX IF NOT EXISTS noggin_questions_uses_idx     ON noggin_questions (uses DESC) WHERE status = 'published';
+CREATE INDEX IF NOT EXISTS noggin_questions_answer_idx   ON noggin_questions (norm_answer);
+CREATE INDEX IF NOT EXISTS noggin_questions_search_idx   ON noggin_questions USING gin (to_tsvector('simple', search_text));
+CREATE INDEX IF NOT EXISTS noggin_questions_coll_idx     ON noggin_questions USING gin (collections);
+
+-- Which public boards use which question. A row exists only while the board is
+-- publicly visible, so counting rows is the usage number.
+CREATE TABLE IF NOT EXISTS noggin_question_usage (
+  question_id text        NOT NULL REFERENCES noggin_questions(id) ON DELETE CASCADE,
+  board_id    text        NOT NULL REFERENCES noggin_boards(id) ON DELETE CASCADE,
+  clue_id     text        NOT NULL DEFAULT '',
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (question_id, board_id)
+);
+CREATE INDEX IF NOT EXISTS noggin_question_usage_board_idx ON noggin_question_usage (board_id);
+
+-- Bookmarks and likes on public boards. Signed-in hosts only.
+CREATE TABLE IF NOT EXISTS noggin_board_marks (
+  user_id    text        NOT NULL REFERENCES noggin_users(id) ON DELETE CASCADE,
+  board_id   text        NOT NULL REFERENCES noggin_boards(id) ON DELETE CASCADE,
+  kind       text        NOT NULL CHECK (kind IN ('save', 'like')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, board_id, kind)
+);
+CREATE INDEX IF NOT EXISTS noggin_board_marks_board_idx ON noggin_board_marks (board_id, kind);
+
+-- When a public board or a pool question was played. Only a target and a time:
+-- no room, no players. Swept after 180 days.
+CREATE TABLE IF NOT EXISTS noggin_play_events (
+  id        bigserial   PRIMARY KEY,
+  kind      text        NOT NULL CHECK (kind IN ('board', 'question')),
+  target_id text        NOT NULL,
+  at        timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS noggin_play_events_idx ON noggin_play_events (kind, at DESC, target_id);
+
+CREATE TABLE IF NOT EXISTS noggin_reports (
+  id          bigserial   PRIMARY KEY,
+  target_kind text        NOT NULL CHECK (target_kind IN ('question', 'board')),
+  target_id   text        NOT NULL,
+  reason      text        NOT NULL,
+  note        text        NOT NULL DEFAULT '',
+  -- Null for a visitor. No address or other identifier is kept for them.
+  reporter_id text        REFERENCES noggin_users(id) ON DELETE SET NULL,
+  status      text        NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'dismissed')),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz,
+  resolved_by text        REFERENCES noggin_users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS noggin_reports_open_idx ON noggin_reports (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS noggin_reports_target_idx ON noggin_reports (target_kind, target_id);
+
+-- Every moderation decision, kept.
+CREATE TABLE IF NOT EXISTS noggin_moderation_log (
+  id          bigserial   PRIMARY KEY,
+  target_kind text        NOT NULL,
+  target_id   text        NOT NULL,
+  action      text        NOT NULL,
+  from_status text,
+  to_status   text,
+  actor_id    text        REFERENCES noggin_users(id) ON DELETE SET NULL,
+  note        text        NOT NULL DEFAULT '',
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS noggin_moderation_log_target_idx ON noggin_moderation_log (target_kind, target_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS noggin_discovery_runs (
+  id          bigserial   PRIMARY KEY,
+  trigger     text        NOT NULL DEFAULT 'schedule',
+  status      text        NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'done', 'failed')),
+  found       integer     NOT NULL DEFAULT 0,
+  added       integer     NOT NULL DEFAULT 0,
+  duplicates  integer     NOT NULL DEFAULT 0,
+  rejected    integer     NOT NULL DEFAULT 0,
+  errors      jsonb       NOT NULL DEFAULT '[]',
+  started_at  timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz
+);

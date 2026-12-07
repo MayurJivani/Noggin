@@ -26,6 +26,7 @@ import { getRelayOrigin } from "../../lib/mediaUrl"
 import { putBoard, surveyUrl } from "../../lib/net"
 import { MediaField } from "../ui/MediaField"
 import { ImportCsv } from "./ImportCsv"
+import { PoolPicker, PublishDialog } from "./CommunityDialogs"
 
 /**
  * Part one of the host's night: writing the game.
@@ -43,6 +44,8 @@ export function Builder({ board, setBoard, roundIndex, setRoundIndex, settings, 
   const [saveError, setSaveError] = useState(null)
   const [boards, setBoards] = useState([])
   const [importing, setImporting] = useState(false)
+  /** "pool" or "publish" while one of the community dialogs is open. */
+  const [dialog, setDialog] = useState(null)
   /** The board whose name is being changed, if any. */
   const [renaming, setRenaming] = useState(null)
   const firstRun = useRef(true)
@@ -135,6 +138,8 @@ export function Builder({ board, setBoard, roundIndex, setRoundIndex, settings, 
 
   return (
     <>
+    {dialog === "pool" && roundIndex >= 0 && <PoolPicker board={board} roundIndex={roundIndex} onAdd={setBoard} onClose={() => setDialog(null)} />}
+    {dialog === "publish" && <PublishDialog board={board} setBoard={setBoard} onClose={() => setDialog(null)} />}
     {importing && (
       <ImportCsv
         onClose={() => setImporting(false)}
@@ -227,6 +232,12 @@ export function Builder({ board, setBoard, roundIndex, setRoundIndex, settings, 
               <SaveDot state={saved} why={saveError} />
               <button className="btn" onClick={() => downloadBoard(board)}>
                 Export
+              </button>
+              <button className="btn" disabled={roundIndex < 0} onClick={() => setDialog("pool")} title="Add questions from the public Question Pool to this round">
+                + Pool
+              </button>
+              <button className="btn" onClick={() => setDialog("publish")} title="Share this board in Community Boards, or manage it if it is already public">
+                Publish
               </button>
               <button className="btn" onClick={() => setImporting(true)} title="Bring a quiz in from CSV or a spreadsheet paste">
                 CSV
@@ -648,6 +659,11 @@ export function Builder({ board, setBoard, roundIndex, setRoundIndex, settings, 
                 >
                   {b.title}
                 </button>
+                {b.visibility === "public" && (
+                  <span className="shrink-0 rounded border border-good/50 px-1 text-[9px] uppercase tracking-wider text-good" title="Listed in Community Boards">
+                    public
+                  </span>
+                )}
                 <span className="shrink-0 text-[10px] text-faint">{b.clues}</span>
                 <button
                   className="shrink-0 px-1.5 py-0.5 text-[12px] text-faint opacity-70 transition hover:text-gold group-hover/board:opacity-100"

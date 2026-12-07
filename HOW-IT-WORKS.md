@@ -493,6 +493,125 @@ about to look at their buzzer again. Players see their round-trip time, so
 - The host desk rejoins the room code it opened last, rather than minting a new
   one that's already on a projector and in five phones.
 
+## Question Pool and Community Boards
+
+Three places on the front door: **Play** (the existing host desk), **Question
+Pool** (`/pool`) and **Community Boards** (`/community`). Both new ones need the
+Postgres store; on file storage they say so and the rest of the app is unchanged.
+
+### Publishing a board
+
+Every board is private, and nothing ever makes one public except its owner
+pressing **Publish** in the builder. The dialog shows exactly what will go out,
+asks for a description, tags, an event type and an optional author name, and
+will not publish until the owner ticks that they have the right to share it.
+
+The relay publishes a **snapshot**: the saved board with its owner, folder and
+private id removed and every tile reset to unplayed. The public page gets a
+fresh random id (16 characters), never the private board id, so a private board
+cannot be found by guessing. Later edits stay private until the owner presses
+**Update**. **Unpublish** removes the listing, the public link, the bookmarks and
+the pool usage in one transaction; deleting a published board unpublishes it
+first. Only the owner can do any of this: the route checks the session and the
+SQL checks `owner_id` again.
+
+### The pool
+
+Questions arrive two ways:
+
+- **From published boards.** Text clues (not picture or sound clues) become pool
+  questions, labelled *Community*. A clue that came from the pool keeps its
+  `poolId`, so reusing it counts as another use of the same question rather than
+  a new copy. Private boards never feed the pool.
+- **From discovery.** See below. Labelled *Sourced* or *Unverified*.
+
+Usage is a table of (question, public board) pairs, so "used in 2 public boards"
+is a count of real links, and the detail view lists those boards by public
+title and author name only. Play counts go up when a game that used a pool
+question or a copied community board ends, and nothing else about the game is
+stored there.
+
+Sorting: recently added, trending (plays in the last 7 days), most and least
+used, *undiscovered* (no public board and never played) and random. The
+editorial collections (*Things You Probably Know*, *Sounds Fake, Is Real*, and
+so on) are tags on top of the sixteen categories, not a replacement for them.
+Categories and tags are plain text columns, so adding one needs no migration.
+
+### Adding from the pool
+
+**+ Pool** in the builder opens the browser over the board. Pick several
+questions, edit their wording if you like (the pool keeps the original), and
+drop them into the empty tiles of a category or a new one. A question already
+on the board cannot be picked twice. Closing the dialog leaves the board as it
+was. On a community board page, **Play this board** and **Use as a starting
+point** both make a private copy in your account; the original is only read.
+
+### Duplicates
+
+Checked when a question enters the pool, in this order:
+
+1. Same normalised question and answer (case, accents, punctuation and a leading
+   "the" ignored): the existing question is reused.
+2. Same answer and very similar wording (word-trigram similarity): treated as
+   the same question.
+3. Similar wording with a related answer, or the same wording with a different
+   answer: kept, but held as *pending* with a "similar to" note for a moderator.
+
+Two different questions with the same answer are both kept. A template asking
+about different things ("Kenya" and "Chile") is not a duplicate.
+
+### Discovery
+
+`server/discovery.js` asks the Wikidata SPARQL service for facts and turns each
+row into a question with a fixed sentence template: capitals, chemical symbols,
+Best Picture directors, company founders and national high points. No language
+model is used, so there is no paid dependency. A model could be added later as
+another source behind the same validation.
+
+Every candidate is validated (no unresolved entity ids, the answer not given
+away in the question, a known category, an `https` source) and checked for
+duplicates. Each one stores its source URL, licence and retrieval time, and a
+`wd:<template>:<item>` key, so the same fact is never added twice. Templates
+whose answers are reliable go straight in as *Sourced*; the rest wait as
+*pending*. Nothing is ever labelled *Verified* until a moderator approves it.
+
+Limits: one run shortly after boot and then every six hours, at most four runs
+in any 24 hours (counted in the database, so restarts do not reset it), three
+queries per run, 25 new questions per run, a 45 second timeout per query. A
+failing source is recorded on the run and skipped. The admin can trigger a run
+from `/admin`, at most three an hour. `NOGGIN_DISCOVERY=0` turns it off.
+
+**Sources and licensing.** Wikidata content is CC0, so facts taken from it carry
+no licence condition. Questions cite the item anyway. Question wording is
+written by the templates and never copied from a quiz database or question
+collection. Any new source must permit this use and must be cited the same way.
+
+### Reports and moderation
+
+Anyone can report a question or a board (incorrect answer, ambiguous, outdated,
+duplicate, inappropriate, copyright or attribution, spam), at most 10 an hour per
+account or IP. Three open reports on a published question or board flag it,
+which takes it out of public view until a moderator decides. Visitors' reports store no IP or
+other identifier; signed-in reports store the account id.
+
+`/admin` lists pending and flagged questions with their sources, reports and any
+"similar to" match, and reported boards. The admin (the same hardcoded account
+that issues reset links) can approve, reject or archive questions and restore or
+take down boards. A board taken down cannot be republished by its owner. Every
+decision goes into a moderation log with the old and new state.
+
+### Privacy and retention
+
+Public pages show a board's title, description, tags and the author name the
+owner typed (default "A NOGGIN’ host"). Account emails and names are never
+returned by these routes. Text that users submit is stripped of control
+characters, length-limited, and rendered by React as text, never as HTML.
+Source links must be `http` or `https`. Play events (a board or question id and
+a time) are deleted after 180 days, resolved reports after a year, and
+discovery run records after 90 days. Deleting an account removes its bookmarks
+and likes and unlinks the account from its reports, moderation log entries and
+contributed questions.
+
 ## Sound
 
 The game makes its own noises (the tile, the buzz-in, the early-press reject,

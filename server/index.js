@@ -23,6 +23,7 @@ import { WebSocket, WebSocketServer } from "ws"
 import * as G from "./game.js"
 import { Throttle, clientIp } from "./throttle.js"
 import { getStore, initStore, safeKey } from "./store/index.js"
+import { handleCommunity, scheduleDiscovery } from "./community.js"
 import { createMailer, layout, passwordReset } from "./mail/mailer.js"
 import {
   SESSION_COOKIE,
@@ -464,6 +465,16 @@ async function handleRequest(req, res) {
   // Everything below is somebody's own material. Without a session there is
   // nothing to show, and saying so plainly beats returning an empty list that
   // looks like "you have no games".
+  const community = await handleCommunity(req, res, url, me, {
+    store,
+    json,
+    readBody,
+    tooMany,
+    uid: G.uid,
+    isAdmin: (u) => u?.email === ADMIN_EMAIL,
+  })
+  if (community) return
+
   if (url.pathname === "/boards" && req.method === "GET") {
     if (!me) return json(res, 401, { error: "sign in" })
     return json(res, 200, { boards: await store.listBoards(me.id) })
@@ -499,6 +510,8 @@ async function handleRequest(req, res) {
       const board = await store.loadBoard(id)
       if (!board) return json(res, 200, { deleted: false })
       if (!ownsRecord(board, me)) return json(res, 403, { error: "not yours" })
+      // Off the directory and out of the pool's usage counts first.
+      await store.community?.unpublish(id, me.id)
       return json(res, 200, { deleted: await store.deleteBoard(id) })
     }
   }
@@ -1364,6 +1377,11 @@ function recordResult(room) {
   if (G.pending(room)) return
   if (room.resultSaved) return
   room.resultSaved = true
+  // Counts only: which public board and which pool questions were played.
+  const poolIds = room.board.rounds.flatMap((r) => r.categories.flatMap((c) => c.clues.filter((cl) => cl.poolId && cl.status === "played").map((cl) => cl.poolId)))
+  if (getStore().community && (room.board.copiedFrom?.publicId || poolIds.length)) {
+    getStore().community.recordPlay({ publicId: room.board.copiedFrom?.publicId, questionIds: poolIds }).catch((err) => console.error(`[community] play not counted: ${err.message}`))
+  }
   getStore()
     .saveResult(G.summariseGame(room))
     .then((saved) => saved && console.log(`[noggin] recorded ${room.code} as ${saved.id}`))
@@ -2144,6 +2162,7 @@ await initStore()
 */
 sweepSavedRooms().catch(() => {})
 setInterval(() => sweepSavedRooms().catch(() => {}), ROOM_SWEEP_MS).unref?.()
+scheduleDiscovery(getStore())
 
 http.listen(PORT, "0.0.0.0", () => {
   const ips = lanAddresses()
