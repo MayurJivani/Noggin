@@ -187,6 +187,8 @@ npm run loadtest -- 1000
 
 ## Deployment
 
+Port on Jinx: 4332 (noggin.futile.studio). Check or pick ports with FRC/port.sh; the full table is in FRC/DEPLOY.md.
+
 The live site runs the GHCR image built by `.github/workflows/image.yml` on every push to `main`. `deploy/` holds the compose file, Caddy site block and the box-side `deploy.sh` for that setup.
 
 ## Notes
