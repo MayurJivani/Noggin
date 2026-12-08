@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { AnimatePresence, MotionConfig, motion } from "motion/react"
+import { Avatar } from "../ui/Avatar"
 import { useCountdown, useRoom } from "../../lib/useRoom"
 import { getRelayOrigin, resolveMediaUrl, youtubeEmbed } from "../../lib/mediaUrl"
 import { unlock, sfx } from "../../lib/sfx"
@@ -153,6 +155,7 @@ export function PlayerApp() {
 
   const me = state.players.find((p) => p.id === identity?.playerId)
   return (
+    <MotionConfig reducedMotion="user">
     <Board
       debug={debug}
       state={state}
@@ -170,6 +173,7 @@ export function PlayerApp() {
         setJoined(false)
       }}
     />
+    </MotionConfig>
   )
 }
 
@@ -691,7 +695,9 @@ export function Board({ state, me, connected, rtt, send, pressed, setPressed, on
       )}
 
       <div className={`relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-3 ${phase === "final" ? "hidden" : ""}`}>
-        {showBoard ? (
+        {phase === "lobby" && !testing ? (
+          <PhoneLobby players={state.players} me={me} team={team} />
+        ) : showBoard ? (
           <PhoneBoard board={state.board} />
         ) : showNitro ? (
           /* The nitro's own wait, in the buzzer's space: nobody may buzz until
@@ -754,12 +760,12 @@ export function Board({ state, me, connected, rtt, send, pressed, setPressed, on
         {/* Something to do for everyone not answering. Hidden from whoever
             holds the buzz: their thumb belongs on the answer, not on 🔥. */}
         {state.settings?.reactions !== false && phase !== "lobby" && !iHoldIt && (
-          <div className="flex justify-between gap-1" role="group" aria-label="React">
+          <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="React">
             {REACTIONS.map((emoji, index) => (
               <button
                 key={emoji}
                 type="button"
-                className="flex-1 rounded-lg border border-edge bg-black/25 py-1.5 text-[20px] leading-none active:scale-90 active:border-gold"
+                className="min-h-11 rounded-lg border border-edge bg-black/25 text-[22px] leading-none transition-transform duration-75 active:scale-90 active:border-gold"
                 aria-label={`React ${emoji}`}
                 onClick={() => {
                   send("react", { index })
@@ -771,7 +777,7 @@ export function Board({ state, me, connected, rtt, send, pressed, setPressed, on
             ))}
           </div>
         )}
-        <button
+        {phase !== "lobby" && <button
           className={`btn w-full py-2.5 ${lifeline?.playerId === me?.id ? "btn-gold" : ""}`}
           // Only while this side is answering: a call is help with an answer.
           disabled={(myPurse?.lifelines?.phone ?? 0) <= 0 || !onFloor(myRow, state)}
@@ -788,7 +794,7 @@ export function Board({ state, me, connected, rtt, send, pressed, setPressed, on
                 ? `· ${myPurse?.lifelines?.phone ?? 0} left`
                 : "· after you buzz"}
           </span>
-        </button>
+        </button>}
 
         <div className="flex items-center justify-between text-[10px] text-faint">
           {/* A player's own phone can be on camera too, and they have no use
@@ -799,6 +805,55 @@ export function Board({ state, me, connected, rtt, send, pressed, setPressed, on
           </button>
         </div>
       </footer>
+    </div>
+  )
+}
+
+/**
+ * The phone's lobby. A dead buzzer here said "press me" before there was
+ * anything to press; this says you're in, who else is, and what happens next.
+ */
+function PhoneLobby({ players = [], me, team }) {
+  const others = players.filter((p) => p.id !== me?.id)
+  return (
+    <div className="flex w-full flex-col items-center gap-5 text-center">
+      <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 380, damping: 20 }}>
+        <Avatar name={me?.name ?? ""} color={team?.color} size="6.5rem" />
+      </motion.div>
+      <div>
+        <div className="font-display text-3xl text-ink">You're in{me?.name ? `, ${me.name}` : ""}</div>
+        {team && (
+          <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs uppercase tracking-[0.15em]" style={{ color: team.color, borderColor: team.color }}>
+            {team.name}
+          </div>
+        )}
+        <p className="mt-2 text-sm text-muted">Eyes on the big screen. The host starts when everyone's here.</p>
+      </div>
+      <div className="w-full max-w-sm rounded-[var(--radius-card)] border border-edge bg-panel/70 p-4 text-left">
+        <div className="label mb-3">{others.length ? `In the room · ${players.length}` : "In the room"}</div>
+        {others.length === 0 ? (
+          <p className="text-sm text-faint">Nobody else yet. Pass the code round.</p>
+        ) : (
+          <ul className="flex flex-wrap gap-x-3 gap-y-2.5">
+            <AnimatePresence initial={false}>
+              {others.map((p) => (
+                <motion.li
+                  key={p.id}
+                  layout
+                  initial={{ opacity: 0, y: -8, scale: 0.85 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.85 }}
+                  transition={{ type: "spring", stiffness: 420, damping: 26 }}
+                  className={`flex items-center gap-2 text-sm text-ink ${p.connected === false ? "opacity-45" : ""}`}
+                >
+                  <Avatar name={p.name} size="1.75rem" />
+                  <span className="max-w-[10ch] truncate">{p.name}</span>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+        )}
+      </div>
     </div>
   )
 }

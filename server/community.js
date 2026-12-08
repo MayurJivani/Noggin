@@ -7,8 +7,10 @@
  * else's board.
  */
 import { Throttle, clientIp } from "./throttle.js"
-import { CATEGORIES, COLLECTIONS, EVENT_TYPES, REPORT_REASONS, clean, cleanCategory, cleanDifficulty, cleanPublishMeta, copyOfPublic, suggestCollections } from "./pool.js"
+import { CATEGORIES, COLLECTIONS, EVENT_TYPES, REPORT_REASONS, clean, cleanCategory, cleanDifficulty, cleanPublishMeta, copyOfPublic, suggestCollections, validateCandidate } from "./pool.js"
 import { discover } from "./discovery.js"
+import { createHash } from "node:crypto"
+import { readFileSync, readdirSync } from "node:fs"
 
 const readLimit = new Throttle({ limit: 240, windowMs: 60_000, maxKeys: 20_000 })
 const reportLimit = new Throttle({ limit: 10, windowMs: 60 * 60_000 })
@@ -220,4 +222,42 @@ export function scheduleDiscovery(store, { everyMs = 6 * 60 * 60_000, perDay = 4
   }
   setTimeout(tick, 2 * 60_000).unref()
   return setInterval(tick, everyMs).unref()
+}
+
+/** The starter pool shipped in server/seed/*.json, one file per category. */
+export function seedQuestions(dir = new URL("./seed/", import.meta.url)) {
+  const out = []
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json") && !f.endsWith(".draft.json")).sort()) {
+    const slug = file.slice(0, -5)
+    const category = CATEGORIES.find((c) => c.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-") === slug)
+    if (!category) continue
+    for (const raw of JSON.parse(readFileSync(new URL(file, dir), "utf8"))) {
+      const q = {
+        prompt: clean(raw.prompt, 600),
+        answer: clean(raw.answer, 120),
+        altAnswers: (raw.altAnswers ?? []).map((a) => clean(a, 120)).filter(Boolean).slice(0, 8),
+        explanation: clean(raw.explanation, 600),
+        difficulty: cleanDifficulty(raw.difficulty),
+        category,
+        status: "published",
+        verification: "unverified",
+        sources: [],
+      }
+      q.discoveryKey = `seed:${slug}:${createHash("sha1").update(`${q.prompt}|${q.answer}`).digest("hex").slice(0, 16)}`
+      if (!validateCandidate(q).length) out.push(q)
+    }
+  }
+  return out
+}
+
+/**
+ * Loads the starter pool once per boot. Already-seeded questions are skipped on
+ * their discovery key, so a restart adds only what is new in the files.
+ * shortcut: one lookup per question each boot (~1600), fine at this size; mark the seed version in the DB if it grows 10x.
+ */
+export async function seedPool(store) {
+  if (!store.community) return
+  let added = 0
+  for (const q of seedQuestions()) if ((await store.community.addDiscovered(q)) !== "duplicate") added++
+  if (added) console.log(`[pool] seeded ${added} starter questions`)
 }

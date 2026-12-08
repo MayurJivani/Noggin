@@ -23,7 +23,7 @@ import { WebSocket, WebSocketServer } from "ws"
 import * as G from "./game.js"
 import { Throttle, clientIp } from "./throttle.js"
 import { getStore, initStore, safeKey } from "./store/index.js"
-import { handleCommunity, scheduleDiscovery } from "./community.js"
+import { handleCommunity, scheduleDiscovery, seedPool } from "./community.js"
 import { createMailer, layout, passwordReset } from "./mail/mailer.js"
 import {
   SESSION_COOKIE,
@@ -67,6 +67,7 @@ const ROOM_SWEEP_MS = 6 * 60 * 60_000
 const MAX_UPLOAD_BYTES = Number(process.env.NOGGIN_MAX_UPLOAD ?? 25 * 1024 * 1024)
 /** How often the relay times a player's round trip, and how many it remembers. */
 const LAG_PING_MS = 5_000
+const LAG_TICK_MS = 1_000
 const LAG_SAMPLES = 5
 
 /** Middle sample, so one wifi hiccup does not become someone's handicap. */
@@ -1215,12 +1216,18 @@ function flush(room) {
   for (const [ws, meta] of room.sockets) {
     if (ws.readyState !== ws.OPEN) continue
     const key = perViewer && meta.role === "player" ? `p:${meta.playerId}` : meta.role
-    let payload = payloads.get(key)
-    if (payload === undefined) {
-      payload = JSON.stringify({ type: "state", state: G.projectState(room, meta.role, meta.playerId), effects })
-      payloads.set(key, payload)
+    let view = payloads.get(key)
+    if (view === undefined) {
+      const { serverNow, ...state } = G.projectState(room, meta.role, meta.playerId)
+      const body = JSON.stringify(state)
+      // serverNow is spliced in after the comparison, or no two pushes would ever match.
+      view = { body, payload: `{"type":"state","state":${body.slice(0, -1)}${body.length > 2 ? "," : ""}"serverNow":${serverNow}},"effects":${JSON.stringify(effects)}}` }
+      payloads.set(key, view)
     }
-    ws.send(payload)
+    // Nothing changed for this screen and nothing to animate: skip the send.
+    if (!effects.length && ws.lastBody === view.body) continue
+    ws.lastBody = view.body
+    ws.send(view.payload)
   }
 }
 
@@ -2123,13 +2130,17 @@ const pick = (obj, keys) => {
  * stacks a second ping on an unanswered one.
  */
 const lagPings = setInterval(() => {
+  const now = Date.now()
   for (const ws of wss.clients) {
     const meta = ws.nogginMeta
     if (!meta?.playerId || ws.readyState !== ws.OPEN || ws.lagPingAt) continue
-    ws.lagPingAt = Date.now()
+    // A fresh phone is sampled every second until its median means something,
+    // so evening out is accurate seconds after joining, not half a minute.
+    if (ws.lagSamples.length >= LAG_SAMPLES && now - (ws.lagSentAt ?? 0) < LAG_PING_MS) continue
+    ws.lagPingAt = ws.lagSentAt = now
     ws.ping()
   }
-}, LAG_PING_MS)
+}, LAG_TICK_MS)
 wss.on("close", () => clearInterval(lagPings))
 
 // Reap half-open sockets — phones that sleep or leave wifi never send a close frame.
@@ -2163,6 +2174,7 @@ await initStore()
 sweepSavedRooms().catch(() => {})
 setInterval(() => sweepSavedRooms().catch(() => {}), ROOM_SWEEP_MS).unref?.()
 scheduleDiscovery(getStore())
+seedPool(getStore()).catch((err) => console.error(`[pool] seed failed: ${err.message}`))
 
 http.listen(PORT, "0.0.0.0", () => {
   const ips = lanAddresses()

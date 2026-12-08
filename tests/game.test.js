@@ -1289,8 +1289,9 @@ test("reactions come from a fixed set, one at a time, and can be turned off", ()
   const room = setup(2)
   const t = 1_700_000_000_000
   assert.equal(G.react(room, "p0", 0, t), "👏")
-  assert.equal(G.react(room, "p0", 1, t + 200), null, "too soon")
-  assert.equal(G.react(room, "p0", 1, t + 2000), "😂")
+  assert.equal(G.react(room, "p0", 1, t + 100), null, "too soon")
+  assert.equal(G.react(room, "p0", 1, t + 150), "😂", "but they stack")
+  assert.equal(G.react(room, "p0", 9, t + 300), "💅")
   assert.equal(G.react(room, "p1", 99, t), null, "not in the set")
   assert.equal(G.react(room, "p1", "<script>", t), null)
   assert.equal(G.react(room, "ghost", 0, t), null, "not a player")
@@ -1451,11 +1452,11 @@ test("with correction the better reaction wins, whatever the wifi", () => {
   const room = laggy({ pingCorrection: true })
 
   // p1 reacts in 150ms, p0 in 200ms. p0's press still *arrives* first.
-  G.buzz(room, "p1", 450) // 150 reaction + 300 lag
   G.buzz(room, "p0", 230) // 200 reaction + 30 lag
   assert.equal(room.buzzer.winner, null, "nothing is decided while the race is open")
+  G.buzz(room, "p1", 450) // 150 reaction + 300 lag
 
-  G.resolveBuzz(room, 600)
+  // Nobody is left who could beat p1, so the race is called on arrival.
   assert.equal(room.buzzer.winner, "p1", "the quicker reaction takes it")
   assert.equal(room.buzzer.winnerMs, 150)
   assert.equal(room.buzzer.armed, false)
@@ -1464,8 +1465,16 @@ test("with correction the better reaction wins, whatever the wifi", () => {
 test("the race is held open only as long as the worst connection needs", () => {
   const room = laggy({ pingCorrection: true })
   G.buzz(room, "p0", 230)
-  assert.equal(room.buzzer.settleUntil, 230 + 300, "the 300ms player could still be on their way")
+  // p0 reacted in 200. p1 beats that only by arriving before 200 + their 300.
+  assert.equal(room.buzzer.settleUntil, 200 + 300, "the 300ms player could still be on their way")
   assert.equal(room.buzzer.armed, true, "and must still be able to get in")
+})
+
+test("a race nobody else can win is called at once", () => {
+  const room = laggy({ pingCorrection: true })
+  room.players.get("p1").connected = false
+  G.buzz(room, "p0", 230)
+  assert.equal(room.buzzer.winner, "p0", "no wait when the only rival is offline")
 })
 
 test("a room with no measurements behaves exactly as it did before", () => {
@@ -1495,7 +1504,6 @@ test("the host's finish order is the one that was judged", () => {
   const room = laggy({ pingCorrection: true })
   G.buzz(room, "p0", 230)
   G.buzz(room, "p1", 450)
-  G.resolveBuzz(room, 600)
 
   const order = G.projectState(room, "host").buzzer.order
   assert.deepEqual(order.map((e) => e.playerId), ["p1", "p0"], "sorted by reaction, not by arrival")

@@ -307,7 +307,7 @@ test("a full round, over the wire", async (t) => {
   })
 
   await t.test("a reaction from the fixed set reaches the big screen, and nothing else does", async () => {
-    alice.send("react", { index: 3 })
+    alice.send("react", { index: 2 })
     alice.send("react", { index: 0 }) // inside the rate limit: dropped
     bob.send("react", { index: 99 }) // not in the set: dropped
     await settle()

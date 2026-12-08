@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { podiumUrl } from "../../lib/net"
 import { holdsBuzz, isCalling, isSpent, raceOf } from "../../lib/sides"
+import { Avatar } from "../ui/Avatar"
 
 /**
  * The people in the room, and the sides they play for.
@@ -348,13 +349,22 @@ function PlayerRow({ player, send, buzzer, lifeline, requested, stake, code }) {
 
   return (
     <div
-      className={`rounded-lg border px-2.5 py-2 transition-colors ${
-        holdsBuzzer ? "border-live bg-live/10" : onLifeline ? "border-amethyst bg-royal/25" : spent ? "border-edge/60 opacity-55" : "border-edge"
+      className={`rounded-xl border px-2.5 py-2 transition-colors ${
+        holdsBuzzer
+          ? "border-live bg-live/10 shadow-[0_0_20px_rgba(255,207,61,0.15)]"
+          : onLifeline
+            ? "border-amethyst bg-royal/25"
+            : spent
+              ? "border-edge/60 opacity-55"
+              : "border-edge bg-panel-2/40"
       }`}
     >
       <div className="flex items-center gap-2">
-        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${player.connected ? "bg-good" : "bg-faint"}`} title={player.connected ? "connected" : "away"} />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{player.name}</span>
+        <span className="relative shrink-0" title={player.connected ? "connected" : "away"}>
+          <Avatar name={player.name} size="1.75rem" away={!player.connected} />
+          <span className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-panel ${player.connected ? "bg-good" : "bg-faint"}`} />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{player.name}</span>
 
         {race && <span className="shrink-0 font-body text-[10px] text-faint">{race.ms}ms</span>}
         {requested && <span className="shrink-0 text-[10px] text-live animate-glow">☎ asking</span>}

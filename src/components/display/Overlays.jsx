@@ -1,42 +1,64 @@
-import { useCallback, useEffect, useState } from "react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { useCountdown } from "../../lib/useRoom"
 
 /** Mirrors `REACTIONS` in server/game.js; the relay only accepts an index into it. */
-export const REACTIONS = ["👏", "😂", "😮", "🔥", "🤔", "😱", "🎉", "❤️"]
+export const REACTIONS = ["👏", "😂", "🔥", "😭", "🎉", "❤️", "💀", "👀", "🤯", "💅"]
 
 /**
  * Reactions in flight, plus the `onMessage` handler that feeds them.
- * Capped so a room of forty mashing the buttons cannot pile up DOM nodes.
+ *
+ * Taps stack now (the relay allows one per 150ms), so a burst would mean a
+ * React render per emoji. Arrivals are buffered and flushed once per frame,
+ * and each flush schedules one sweep for the whole batch. Capped so a room of
+ * forty mashing the buttons cannot pile up DOM nodes.
  */
+const LIFE_MS = 2700
 export function useReactions() {
   const [items, setItems] = useState([])
+  const queue = useRef([])
+  const frame = useRef(0)
+  const flush = useCallback(() => {
+    frame.current = 0
+    const fresh = queue.current
+    queue.current = []
+    const sweep = () => setItems((list) => list.filter((i) => performance.now() - i.at < LIFE_MS))
+    if (fresh.length) setTimeout(sweep, LIFE_MS + 20)
+    setItems((list) => [...list, ...fresh].slice(-40))
+  }, [])
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
   const onMessage = useCallback((msg) => {
     if (msg.type !== "react") return
     // Out of the sender's own podium when there is one on this screen; a phone
-    // (no score bar) lets them rise from anywhere.
+    // (no score bar) lets them rise from anywhere. Jittered so a stack fans out.
     const anchor = document.querySelector(`[data-podium="${CSS.escape(msg.from ?? "")}"]`)?.getBoundingClientRect()
-    const x = anchor ? ((anchor.left + anchor.width / 2) / window.innerWidth) * 100 : 6 + Math.random() * 88
-    const item = { id: msg.id, emoji: msg.emoji, x }
-    setItems((list) => [...list.slice(-24), item])
-    setTimeout(() => setItems((list) => list.filter((i) => i !== item)), 2700)
-  }, [])
+    const x = anchor ? ((anchor.left + anchor.width / 2) / window.innerWidth) * 100 + (Math.random() - 0.5) * 6 : 6 + Math.random() * 88
+    queue.current.push({ id: msg.id, emoji: msg.emoji, x, at: performance.now(), drift: Math.round((Math.random() - 0.5) * 60) })
+    frame.current ||= requestAnimationFrame(flush)
+  }, [flush])
   return [items, onMessage]
 }
 
-export function ReactionLayer({ items }) {
+export const ReactionLayer = memo(function ReactionLayer({ items }) {
   if (!items.length) return null
   return (
     <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden" aria-hidden="true">
       {items.map((r) => (
-        <span key={r.id} className="absolute bottom-0 -translate-x-1/2 animate-bubble" style={{ left: `${r.x}%`, fontSize: "max(26px, 5vmin)" }}>
+        <span
+          key={r.id}
+          className="absolute bottom-0 -translate-x-1/2 animate-bubble will-change-transform"
+          style={{ left: `${r.x}%`, fontSize: "max(26px, 5vmin)", "--drift": `${r.drift}px` }}
+        >
           {r.emoji}
         </span>
       ))}
     </div>
   )
-}
+})
 
-/** Someone got there first. Sits over everything for a beat, then clears. */
+/**
+ * Someone got there first. A lower-third for a beat, then clears: in the middle
+ * of the stage it sat on the clue the room was still reading.
+ */
 export function BuzzOverlay({ name, verdict }) {
   if (!name) return null
   const tone =
@@ -47,11 +69,11 @@ export function BuzzOverlay({ name, verdict }) {
         : "border-live text-live shadow-live/30"
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-      <div className={`rounded-[2vmin] border-2 bg-void/85 px-[6vmin] py-[3vmin] shadow-2xl backdrop-blur-sm animate-slam ${tone} ${verdict === "wrong" ? "animate-shake" : ""}`}>
+    <div className="pointer-events-none absolute inset-0 z-30 flex items-end justify-center pb-[5vmin]">
+      <div className={`rounded-[2vmin] border-2 bg-void/90 px-[5vmin] py-[1.8vmin] text-center shadow-2xl backdrop-blur-sm animate-slam ${tone} ${verdict === "wrong" ? "animate-shake" : ""}`}>
         {/* `gleam` rather than `brass` — the verdict colour has to survive, and
             brass paints every glyph gold regardless of what it is told. */}
-        <div className="font-display leading-none gleam" style={{ fontSize: "max(30px, calc(var(--stage) * 7))" }}>
+        <div className="font-display leading-none gleam" style={{ fontSize: "max(28px, calc(var(--stage) * 5))" }}>
           {name}
         </div>
         {verdict && (

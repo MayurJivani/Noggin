@@ -254,6 +254,26 @@ export function settleWindow(room) {
   return Math.min(worst, SETTLE_CAP_MS)
 }
 
+/**
+ * When a corrected race can be called. A player who has not pressed yet can
+ * only beat the leader by reacting faster, so their press must arrive before
+ * openedAt + leader + their own lag. Past the latest such moment across the
+ * players still able to press, nobody can win it, so waiting is pure delay.
+ */
+function settleDeadline(room, now) {
+  const best = [...room.buzzer.order].sort(byCorrected)[0]
+  const seats = perSeatBuzzers(room)
+  let worst = -1
+  for (const p of room.players.values()) {
+    if (!p.connected) continue
+    if ((seats ? [p.id] : sideIds(room, p.id)).some((id) => room.buzzer.spent.includes(id))) continue
+    if (room.buzzer.order.some((e) => (seats ? e.playerId === p.id : sameSide(room, e.playerId, p.id)))) continue
+    worst = Math.max(worst, lagOf(room, p.id))
+  }
+  if (worst < 0) return now
+  return Math.min(room.buzzer.openedAt + best.adjusted + worst, now + SETTLE_CAP_MS)
+}
+
 /** Lowest corrected time wins; a dead heat falls back to who actually arrived. */
 const byCorrected = (a, b) => a.adjusted - b.adjusted || a.ms - b.ms
 
@@ -1176,9 +1196,13 @@ export function buzz(room, playerId, now = Date.now()) {
     everyone else can still get in — and `resolveBuzz` picks the best corrected
     time when the window closes.
   */
-  const settle = settleWindow(room)
-  if (settle > 0) {
-    if (!room.buzzer.settleUntil) room.buzzer.settleUntil = now + settle
+  if (settleWindow(room) > 0) {
+    const until = settleDeadline(room, now)
+    if (until <= now) {
+      room.buzzer.settleUntil = now
+      return resolveBuzz(room, now)
+    }
+    room.buzzer.settleUntil = Math.min(room.buzzer.settleUntil ?? Infinity, until)
     return [{ kind: "buzz-pending", playerId, ms: adjusted }]
   }
 
@@ -1656,8 +1680,9 @@ export function releaseTimer(room, now = Date.now()) {
  * text or any emoji: the big screen is in front of the whole room, so nothing
  * a player sends can be something the host would not put up there.
  */
-export const REACTIONS = ["👏", "😂", "😮", "🔥", "🤔", "😱", "🎉", "❤️"]
-const REACT_GAP_MS = 1500
+export const REACTIONS = ["👏", "😂", "🔥", "😭", "🎉", "❤️", "💀", "👀", "🤯", "💅"]
+// A floor, not a cooldown: taps stack, but one phone cannot flood the screen.
+const REACT_GAP_MS = 150
 
 /** One reaction per player per REACT_GAP_MS; returns the emoji or null. */
 export function react(room, playerId, index, now = Date.now()) {

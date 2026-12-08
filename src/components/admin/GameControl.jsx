@@ -275,13 +275,13 @@ function Drawer({ title, children }) {
 function Toggle({ on, onClick, label, hint, className = "" }) {
   return (
     <div className={className}>
-      <button role="switch" aria-checked={on} className="flex w-full items-center justify-between gap-2 py-1 text-left text-[12px] text-ink" onClick={onClick}>
+      <button role="switch" aria-checked={on} className="flex w-full items-center justify-between gap-2 py-1 text-left text-[13px] text-ink" onClick={onClick}>
         {label}
-        <span className={`flex h-4 w-7 shrink-0 items-center rounded-full border p-px transition-colors ${on ? "justify-end border-gold bg-gold/30" : "border-edge bg-black/30"}`}>
-          <span className={`h-3 w-3 rounded-full ${on ? "bg-gold" : "bg-faint"}`} />
+        <span className={`relative h-5 w-9 shrink-0 rounded-full border transition-colors ${on ? "border-gold bg-gold/30" : "border-edge bg-black/30"}`}>
+          <span className={`absolute top-[2px] h-3.5 w-3.5 rounded-full transition-[left,background-color] duration-200 ease-[var(--ease-out-back)] ${on ? "left-[18px] bg-gold" : "left-[2px] bg-faint"}`} />
         </span>
       </button>
-      <div className="text-[10px] leading-snug text-faint">{hint}</div>
+      <div className="text-[11px] leading-snug text-faint">{hint}</div>
     </div>
   )
 }
@@ -443,13 +443,13 @@ function MiniBoard({ state, send }) {
                   onClick={() => send("clue:select", { catIndex: ci, clueIndex: qi })}
                   title={clue.prompt || ""}
                   style={{ fontSize: `clamp(12px, ${Math.max(0.7, 1.7 - cols * 0.08)}vw, 26px)` }}
-                  className={`relative min-h-[2rem] rounded font-value tabular-nums transition-colors ${active
-                      ? "bg-gold text-onyx"
+                  className={`relative min-h-[2rem] rounded-lg border font-value tabular-nums transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] ${active
+                      ? "border-gold bg-gold text-onyx shadow-[0_0_18px_rgba(242,201,107,0.35)]"
                       : played
-                        ? "bg-black/30 text-gold-dim/40 line-through decoration-gold-dim/30"
+                        ? "border-transparent bg-black/30 text-gold-dim/40 line-through decoration-gold-dim/30"
                         : live
-                          ? "bg-panel-2 text-gold/85 hover:bg-royal hover:text-gold"
-                          : "bg-panel-2 text-gold/40"
+                          ? "border-edge bg-gradient-to-b from-panel-3 to-panel text-gold shadow-[inset_0_1px_0_rgba(242,201,107,0.08)] hover:border-gold-dim hover:from-royal hover:to-panel"
+                          : "border-edge/60 bg-panel-2 text-gold/40"
                     }`}
                 >
                   {clue.value}
@@ -620,13 +620,32 @@ function StagePanel({ state, send, now }) {
   }
 
   if (phase === "board" || !clue) {
+    const here = players.filter((p) => p.connected).length
     return (
       <Empty>
-        <div className="text-center text-[12px] text-muted">
-          Pick a tile from the grid.
-          <div className="mt-2 text-[11px] text-faint">
-            <Kbd>space</Kbd> buzzer · <Kbd>y</Kbd>/<Kbd>n</Kbd> judge · <Kbd>r</Kbd> reveal · <Kbd>enter</Kbd> close clue
-          </div>
+        <div className="w-full max-w-md text-center">
+          <div className="label">Your pick</div>
+          <div className="mt-1 font-display text-2xl text-ink">Choose a tile from the board.</div>
+          <p className="mt-1.5 text-[12px] text-muted">
+            {here} of {players.length} {players.length === 1 ? "player" : "players"} connected · {state.board.round?.name ?? "this round"}
+          </p>
+          <dl className="mx-auto mt-5 grid max-w-xs grid-cols-2 gap-x-4 gap-y-2 text-left text-[12px]">
+            {[
+              ["space", "Open / lock buzzer"],
+              ["Y · N", "Right / wrong"],
+              ["R", "Reveal answer"],
+              ["enter", "Close clue"],
+              ["P", "Pause game"],
+              ["ctrl Z", "Undo ruling"],
+            ].map(([k, what]) => (
+              <div key={k} className="flex items-center gap-2">
+                <dt className="shrink-0">
+                  <Kbd>{k}</Kbd>
+                </dt>
+                <dd className="text-muted">{what}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </Empty>
     )
@@ -1840,5 +1859,5 @@ function SurveyControls({ state, send, f }) {
 const Empty = ({ children }) => <div className="panel flex min-h-0 flex-1 items-center justify-center p-6">{children}</div>
 
 const Kbd = ({ children }) => (
-  <kbd className="ml-1 rounded border border-edge bg-black/30 px-1 py-px font-body text-[9px] uppercase text-faint">{children}</kbd>
+  <kbd className="ml-1 rounded-md border border-current/30 border-b-2 bg-black/20 px-1.5 py-px font-body text-[10px] uppercase opacity-70">{children}</kbd>
 )

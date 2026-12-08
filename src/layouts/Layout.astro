@@ -29,12 +29,15 @@ const { title = "NOGGIN’", fixed = false } = Astro.props
     <meta name="twitter:description" content="A quiz board for a room with a screen and a pile of phones. Write it, put it on the wall, let everyone buzz in." />
     <meta name="twitter:image" content="https://noggin.futile.studio/og-card.png" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Righteous&family=Anton&family=Space+Grotesk:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Self-hosted: a LAN quiz night should not wait on Google, and a TV offline still gets its type. -->
+    <link rel="preload" href="/fonts/righteous.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin />
+    <style is:inline>
+      @font-face { font-family: "Righteous"; src: url(/fonts/righteous.woff2) format("woff2"); font-display: swap; }
+      @font-face { font-family: "Anton"; src: url(/fonts/anton.woff2) format("woff2"); font-display: swap; }
+      /* shortcut: latin subset only, so accented/non-latin names fall back to the system face; add latin-ext if hosts ask. */
+      @font-face { font-family: "Space Grotesk"; src: url(/fonts/space-grotesk.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
+    </style>
   </head>
   <body data-fixed={fixed ? "true" : "false"}>
     <slot />

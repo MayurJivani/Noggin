@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import { useRoom } from "../../lib/useRoom"
 import { useAuth } from "../../lib/useAuth"
 import { AuthLoading, SignIn } from "../auth/SignIn"
@@ -10,8 +10,10 @@ import { Backdrop } from "../ui/Backdrop"
 import { BrandMark } from "../ui/Brand"
 import { LastCorrect, Operators } from "../ui/Operators"
 import { RoomSwitcher } from "./RoomSwitcher"
-import { Builder } from "./Builder"
 import { GameControl } from "./GameControl"
+
+// Split out: a desk reopened mid-game lands on Run and never needs the builder.
+const Builder = lazy(() => import("./Builder").then((m) => ({ default: m.Builder })))
 
 const STORAGE = "noggin.host"
 
@@ -243,12 +245,16 @@ function HostDesk({ auth }) {
         in the document — painted straight over it. The backdrop stays behind
         regardless, because it is on a negative layer.
       */}
-      <header className="relative mx-auto flex w-full max-w-[2400px] shrink-0 flex-wrap items-center gap-3 px-4 py-2.5">
-        <BrandMark className="text-lg" />
-        <span className="label">host desk</span>
-        <span className="hidden text-[0.7rem] text-faint sm:inline">{auth.user.name}</span>
+      <header className="relative mx-auto flex w-full max-w-[2400px] shrink-0 flex-wrap items-center gap-3 px-4 py-3">
+        <a href="/" aria-label="NOGGIN’ home">
+          <BrandMark className="text-xl" />
+        </a>
+        <div className="hidden flex-col leading-tight sm:flex">
+          <span className="label">Host desk</span>
+          <span className="text-[0.75rem] text-muted">{auth.user.name}</span>
+        </div>
 
-        <div className="ml-2 flex rounded-lg border border-edge p-0.5">
+        <div className="ml-2 flex rounded-xl border border-edge-strong bg-panel/80 p-1">
           <TabButton on={tab === "build"} onClick={() => setTab("build")}>
             Build
           </TabButton>
@@ -287,6 +293,7 @@ function HostDesk({ auth }) {
 
       <main className="relative mx-auto flex w-full min-h-0 max-w-[2400px] flex-1 flex-col overflow-y-auto p-4">
         {tab === "build" ? (
+          <Suspense fallback={<div className="flex flex-1 items-center justify-center text-[13px] text-faint">Opening the builder…</div>}>
           <Builder
             board={board}
             setBoard={setBoard}
@@ -298,6 +305,7 @@ function HostDesk({ auth }) {
             pushState={pushState}
             state={state}
           />
+          </Suspense>
         ) : state ? (
           <GameControl
             state={state}
@@ -319,8 +327,9 @@ function HostDesk({ auth }) {
 const TabButton = ({ on, onClick, children }) => (
   <button
     onClick={onClick}
-    className={`rounded-md px-3.5 py-1 font-body text-[12px] font-semibold transition-colors ${
-      on ? "bg-gold text-[#17110a]" : "text-muted hover:text-ink"
+    aria-pressed={on}
+    className={`rounded-lg px-4 py-1.5 font-body text-[13px] font-semibold transition-colors ${
+      on ? "bg-gradient-to-b from-[#fbe6b6] to-gold text-[#17110a] shadow-[0_2px_10px_rgba(242,201,107,0.25)]" : "text-muted hover:text-ink"
     }`}
   >
     {children}
@@ -351,7 +360,7 @@ function ScreenLinks({ code }) {
   if (!urls) return null
 
   return (
-    <div className="flex items-center gap-1.5 rounded-lg border border-edge px-2 py-1">
+    <div className="flex items-center gap-2.5 rounded-xl border border-edge bg-panel/60 px-3 py-1.5">
       <span className="label leading-none">Open</span>
       {[
         ["display", "TV"],
@@ -363,7 +372,7 @@ function ScreenLinks({ code }) {
       ].map(([kind, label]) => (
         <a
           key={kind}
-          className="text-[11px] text-muted transition-colors hover:text-gold"
+          className="text-[12px] text-muted transition-colors hover:text-gold"
           href={urls[kind]}
           target="_blank"
           rel="noreferrer"

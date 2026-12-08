@@ -1,5 +1,6 @@
 import { holdsBuzz, isCalling, isSpent } from "../../lib/sides"
 import { scoreSize, useRolling } from "../../lib/useRolling"
+import { Avatar } from "../ui/Avatar"
 
 /**
  * Podiums along the bottom of the big screen.
@@ -36,18 +37,22 @@ export function ScoreBar({ rows, buzzer, lifeline, lastCorrect = null }) {
             key={row.id}
             data-podium={row.id}
             style={{ minWidth: minW, maxWidth: maxW, ...(holds && row.color ? { borderColor: row.color } : {}) }}
-            className={`min-w-0 flex-1 rounded-t-[1vmin] border-t border-x text-center transition-all duration-300 ${tier ? "px-[0.7vmin] py-[0.6vmin]" : "px-[1.2vmin] py-[1vmin]"} ${
+            className={`min-w-0 flex-1 rounded-[1.2vmin] border text-center transition-all duration-300 ease-[var(--ease-out-back)] shadow-[inset_0_1px_0_rgba(242,201,107,0.08)] ${tier ? "px-[0.7vmin] py-[0.6vmin]" : "px-[1.2vmin] py-[1vmin]"} ${
               holds
-                ? "border-live bg-live/15 -translate-y-[0.8vmin]"
+                ? "border-live bg-live/15 -translate-y-[0.8vmin] shadow-[0_0_3vmin_rgba(255,207,61,0.25)]"
                 : calling
                   ? "border-amethyst bg-royal/40"
                   : spent
                     ? "border-edge/50 bg-black/20 opacity-45"
-                    : "border-gold-deep/25 bg-gradient-to-b from-onyx/70 to-void/70"
+                    : "border-edge bg-gradient-to-b from-panel-2/90 to-void/80"
             }`}
           >
-            <div className="flex items-center justify-center gap-[0.6vmin]">
-              {row.color && <span className="h-[0.9vmin] w-[0.9vmin] shrink-0 rounded-full" style={{ background: row.color }} />}
+            <div className="flex items-center justify-center gap-[0.7vmin]">
+              {row.color ? (
+                <span className="h-[0.9vmin] w-[0.9vmin] shrink-0 rounded-full" style={{ background: row.color }} />
+              ) : (
+                !tier && <Avatar name={row.name} size="max(16px, calc(var(--stage) * 1.9))" />
+              )}
               {!row.connected && <span className="h-[0.8vmin] w-[0.8vmin] rounded-full bg-faint" title="away" />}
               <div
                 className="min-w-0 truncate font-display uppercase tracking-wide text-ink/90"

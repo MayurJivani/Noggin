@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { AnimatePresence, MotionConfig, motion } from "motion/react"
+import { Avatar } from "../ui/Avatar"
 import { useRoom } from "../../lib/useRoom"
 import { playForEffect, unlock, isUnlocked, music } from "../../lib/sfx"
 import { announceRoom } from "../../lib/knockJoin"
@@ -242,6 +244,7 @@ function Stage({ code, state, connected, error, audioOn, spectator, broadcasting
   const wagerName = nameOf(state, state.wager?.teamId ?? state.wager?.playerId)
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="relative flex h-dvh w-full flex-col overflow-hidden">
       <Backdrop veins={9} glow={4} />
 
@@ -249,7 +252,7 @@ function Stage({ code, state, connected, error, audioOn, spectator, broadcasting
         <BrandMark className="text-[max(14px, calc(var(--stage) * 2))]" />
         <VeinLine className="hidden min-w-0 flex-1 sm:block" height={14} />
         <div className="font-display uppercase tracking-[0.2em] text-gold/80" style={{ fontSize: "max(10px, calc(var(--stage) * 1.4))" }}>
-          {board.round?.name}
+          {phase === "lobby" ? "Lobby" : board.round?.name}
         </div>
         <VeinLine className="hidden min-w-0 flex-1 sm:block" height={14} />
         <div className="text-right">
@@ -357,12 +360,14 @@ function Stage({ code, state, connected, error, audioOn, spectator, broadcasting
 
       {phase !== "lobby" && <ScoreBar rows={rows} buzzer={buzzer} lifeline={lifeline} lastCorrect={state.lastCorrect} />}
 
+      {/* Bottom-left corner: centred, it sat on the podiums or a category title. */}
       {!audioOn && (
-        <div className="pointer-events-none absolute bottom-[1vmin] left-1/2 z-40 -translate-x-1/2 rounded-full border border-edge bg-void/80 px-4 py-1.5 text-[11px] text-muted">
-          click anywhere for sound
+        <div className="pointer-events-none absolute bottom-[1.2vmin] left-[2vmin] z-40 rounded-full border border-edge bg-void/85 px-4 py-1.5 text-[12px] text-muted">
+          Click anywhere for sound
         </div>
       )}
     </div>
+    </MotionConfig>
   )
 }
 
@@ -426,15 +431,48 @@ function HiddenJoin({ broadcasting }) {
   )
 }
 
+/**
+ * The lobby is the stage before the show: the way in on the left, held still so
+ * a phone can scan it, and the room filling up on the right. Arrivals animate
+ * in; nothing else moves, so the QR is never a moving target.
+ */
 function Lobby({ code, codeHidden, spectator, broadcasting, players, teams, title, check }) {
   const heard = check ? players.filter((p) => check.hits?.[p.id]).length : 0
+  const crowd = players.length > 12
+  const qr = Math.round(Math.min(window.innerWidth * 0.26, window.innerHeight * 0.42))
   return (
-    <div className={`flex h-full flex-col items-center justify-center overflow-y-auto px-[4vmin] py-[2vmin] ${players.length > 12 ? "gap-[1.6vmin]" : "gap-[3vmin]"}`}>
-      <Brand size={Math.min(players.length > 12 ? 72 : 120, Math.max(48, window.innerWidth / 12))} />
-      <VeinLine className="w-[46vmin]" height={18} />
-      <div className="text-center font-display text-gold/85" style={{ fontSize: "max(16px, calc(var(--stage) * 2.6))" }}>
-        {title}
-      </div>
+    <div className="grid h-full grid-cols-1 gap-[3vmin] overflow-y-auto px-[4vmin] py-[2vmin] landscape:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] landscape:items-center">
+      <aside className="flex flex-col items-center justify-center rounded-[2.4vmin] border border-edge bg-gradient-to-b from-panel-2/80 to-void/80 px-[3vmin] py-[3.5vmin] shadow-[inset_0_1px_0_rgba(242,201,107,0.08)]">
+        {spectator ? (
+          /* No join card: a spectator is watching, not running the room, and a
+             QR on a screen in another building helps nobody. */
+          <div className="text-center">
+            <div className="label" style={{ letterSpacing: "0.3em" }}>
+              Watching
+            </div>
+            <div className="mt-[0.8vmin] text-muted" style={{ fontSize: "max(11px, calc(var(--stage) * 1.6))" }}>
+              This screen follows the game. It does not hold the room awake, and it says nothing out loud.
+            </div>
+          </div>
+        ) : codeHidden ? (
+          <HiddenJoin broadcasting={broadcasting} />
+        ) : (
+          <JoinCard code={code} size={qr} />
+        )}
+      </aside>
+
+      <section className={`flex min-w-0 flex-col justify-center ${crowd ? "gap-[1.6vmin]" : "gap-[2.6vmin]"}`}>
+        <div>
+          <Brand size={Math.min(crowd ? 64 : 104, Math.max(44, window.innerWidth / 14))} />
+          <div className="mt-[1vmin] font-display text-ink/90" style={{ fontSize: "max(16px, calc(var(--stage) * 2.4))" }}>
+            {title}
+          </div>
+          <div className="mt-[0.6vmin] text-muted" style={{ fontSize: "max(11px, calc(var(--stage) * 1.25))" }}>
+            {players.length === 0
+              ? "Waiting for the first player."
+              : `${players.length} ${players.length === 1 ? "player" : "players"} in. The host starts when everyone's here.`}
+          </div>
+        </div>
 
       {/* The host is asking the room to do something, so the room should be
           told what — and be able to see it landing. */}
@@ -481,76 +519,76 @@ function Lobby({ code, codeHidden, spectator, broadcasting, players, teams, titl
         </div>
       )}
 
-      {spectator ? (
-        /* No join card: a spectator is watching, not running the room, and a
-           QR on a screen in another building helps nobody. */
-        <div className="rounded-[1.4vmin] border-[0.3vmin] border-edge bg-black/30 px-[4vmin] py-[2vmin] text-center">
-          <div className="label" style={{ letterSpacing: "0.3em" }}>
-            Watching
+        {/* On team night the lobby is where people find out who they are with, so
+            the sides are the thing on screen rather than one long list of names. */}
+        {teams ? (
+          <div className="grid gap-[1.6vmin]" style={{ gridTemplateColumns: `repeat(${Math.min(teams.length, 3)}, minmax(0, 1fr))` }}>
+            {teams.map((t) => (
+              <motion.div
+                layout
+                key={t.id}
+                className="rounded-[1.6vmin] border bg-panel/80 px-[2vmin] py-[1.6vmin]"
+                style={{ borderColor: `color-mix(in srgb, ${t.color} 55%, transparent)`, boxShadow: `inset 0 0.4vmin 0 ${t.color}` }}
+              >
+                <div className="font-display uppercase tracking-[0.12em]" style={{ fontSize: "max(13px, calc(var(--stage) * 1.8))", color: t.color }}>
+                  {t.name}
+                </div>
+                <div className="mt-[1vmin] flex flex-wrap gap-[0.8vmin]">
+                  <AnimatePresence initial={false}>
+                    {t.memberNames.map((n) => (
+                      <motion.span key={n} layout {...ARRIVE} className="flex items-center gap-[0.6vmin] font-display text-ink" style={{ fontSize: "max(11px, calc(var(--stage) * 1.3))" }}>
+                        <Avatar name={n} color={t.color} size="max(20px, calc(var(--stage) * 2.2))" />
+                        {n}
+                      </motion.span>
+                    ))}
+                  </AnimatePresence>
+                  {t.memberNames.length === 0 && (
+                    <span className="text-faint" style={{ fontSize: "max(10px, calc(var(--stage) * 1.2))" }}>
+                      nobody yet
+                    </span>
+                  )}
+                </div>
+              </motion.div>
+            ))}
           </div>
-          <div className="mt-[0.8vmin] text-muted" style={{ fontSize: "max(11px, calc(var(--stage) * 1.6))" }}>
-            This screen follows the game. It does not hold the room awake, and it says nothing out loud.
-          </div>
-        </div>
-      ) : codeHidden ? (
-        <HiddenJoin broadcasting={broadcasting} />
-      ) : (
-        <JoinCard code={code} size={Math.round(Math.min(260, Math.max(150, window.innerWidth / 7)))} />
-      )}
-
-      {/* On team night the lobby is where people find out who they are with, so
-          the sides are the thing on screen rather than one long list of names. */}
-      {teams ? (
-        <div className="flex max-w-[86vw] flex-wrap justify-center gap-[2vmin]">
-          {teams.map((t, i) => (
-            <div
-              key={t.id}
-              className="min-w-[22vmin] rounded-[1.2vmin] border-[0.35vmin] bg-royal/30 px-[2.4vmin] py-[1.4vmin] text-center animate-tile-in"
-              style={{ borderColor: t.color, animationDelay: `${i * 90}ms` }}
-            >
-              <div className="font-display uppercase tracking-[0.12em]" style={{ fontSize: "max(13px, calc(var(--stage) * 2))", color: t.color }}>
-                {t.name}
-              </div>
-              <div className="mt-[0.8vmin] flex flex-wrap justify-center gap-[0.8vmin]">
-                {t.memberNames.map((n) => (
-                  <span
-                    key={n}
-                    className="rounded-full border border-gold-deep/40 px-[1.4vmin] py-[0.3vmin] font-display text-ink"
-                    style={{ fontSize: "max(10px, calc(var(--stage) * 1.4))" }}
-                  >
-                    {n}
+        ) : (
+          // Tiles shrink as the room fills, so thirty names still fit beside the QR.
+          <ul
+            className="grid gap-[1.2vmin]"
+            style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${players.length > 24 ? "13vmin" : crowd ? "16vmin" : "21vmin"}, 1fr))` }}
+          >
+            <AnimatePresence initial={false}>
+              {players.map((p) => (
+                <motion.li
+                  key={p.id}
+                  layout
+                  {...ARRIVE}
+                  className={`flex min-w-0 items-center gap-[1vmin] rounded-[1.4vmin] border border-edge bg-panel-2/70 ${crowd ? "px-[1vmin] py-[0.7vmin]" : "px-[1.4vmin] py-[1.1vmin]"} ${p.connected === false ? "opacity-45" : ""}`}
+                >
+                  <Avatar name={p.name} size={crowd ? "max(22px, calc(var(--stage) * 2.4))" : "max(28px, calc(var(--stage) * 3.4))"} />
+                  <span className="min-w-0 truncate font-display text-ink" style={{ fontSize: `max(12px, calc(var(--stage) * ${crowd ? 1.3 : 1.75}))` }}>
+                    {p.name}
                   </span>
-                ))}
-                {t.memberNames.length === 0 && (
-                  <span className="text-faint" style={{ fontSize: "max(10px, calc(var(--stage) * 1.3))" }}>
-                    nobody yet
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        // Smaller chips as the room fills, so thirty names still fit under the QR.
-        <div className={`flex max-w-[88vw] flex-wrap justify-center ${players.length > 12 ? "gap-[0.7vmin]" : "gap-[1.2vmin]"}`}>
-          {players.map((p, i) => (
-            <div
-              key={p.id}
-              className={`rounded-full border border-gold-deep/40 bg-royal/40 font-display text-ink animate-tile-in ${players.length > 12 ? "px-[1.4vmin] py-[0.5vmin]" : "px-[2.4vmin] py-[0.9vmin]"
-                }`}
-              style={{
-                fontSize: `max(11px, calc(var(--stage) * ${players.length > 24 ? 1.05 : players.length > 12 ? 1.3 : 1.7}))`,
-                animationDelay: `${Math.min(i, 15) * 60}ms`,
-              }}
-            >
-              {p.name}
-            </div>
-          ))}
-          {players.length === 0 && <div className="text-[13px] text-faint">nobody yet — scan to join</div>}
-        </div>
-      )}
+                </motion.li>
+              ))}
+            </AnimatePresence>
+            {players.length === 0 &&
+              [0, 1, 2].map((i) => (
+                <li key={i} className="h-[7vmin] rounded-[1.4vmin] border border-dashed border-edge/80" aria-hidden="true" />
+              ))}
+          </ul>
+        )}
+      </section>
     </div>
   )
+}
+
+/** A player landing in the lobby: drops in with a little bounce. Reduced motion gets a fade (MotionConfig). */
+const ARRIVE = {
+  initial: { opacity: 0, y: -14, scale: 0.85 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, scale: 0.85, transition: { duration: 0.18 } },
+  transition: { type: "spring", stiffness: 420, damping: 26 },
 }
 
 // Mirrors the server's `buzzedOut`: a nitro's finder holds the buzz, but the clue is theirs to read.
