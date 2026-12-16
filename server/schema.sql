@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS noggin_users (
 
 ALTER TABLE noggin_users ADD COLUMN IF NOT EXISTS recovery_hash text;
 
+-- Sign in with Futile Club: the Club account id (JWT `sub`). Accounts made
+-- through Club have no password until a reset link sets one.
+ALTER TABLE noggin_users ADD COLUMN IF NOT EXISTS club_sub text UNIQUE;
+ALTER TABLE noggin_users ALTER COLUMN password_hash DROP NOT NULL;
+
 -- Only the SHA-256 of each token is stored, so a leaked table does not hand
 -- over live sessions.
 CREATE TABLE IF NOT EXISTS noggin_sessions (

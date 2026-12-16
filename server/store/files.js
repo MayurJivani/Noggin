@@ -230,6 +230,10 @@ export function createFileStore() {
       return readAll(USER_DIR).find((u) => u.email === wanted) ?? null
     },
 
+    async findUserByClubSub(sub) {
+      return (sub && readAll(USER_DIR).find((u) => u.clubSub === sub)) || null
+    },
+
     async findUserById(id) {
       const file = fileFor(USER_DIR, id)
       return file && existsSync(file) ? readJson(file) : null
@@ -245,7 +249,7 @@ export function createFileStore() {
       if (!file || !existsSync(file)) return null
       const user = readJson(file)
       if (!user) return null
-      for (const key of ["passwordHash", "recoveryHash", "name"]) {
+      for (const key of ["passwordHash", "recoveryHash", "name", "clubSub"]) {
         if (patch[key] !== undefined) user[key] = patch[key]
       }
       writeJson(file, user)

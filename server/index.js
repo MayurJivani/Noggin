@@ -25,9 +25,12 @@ import { Throttle, clientIp } from "./throttle.js"
 import { getStore, initStore, safeKey } from "./store/index.js"
 import { handleCommunity, scheduleDiscovery, seedPool } from "./community.js"
 import { createMailer, layout, passwordReset } from "./mail/mailer.js"
+import { STATE_COOKIE, createClubSso } from "./club-sso.js"
 import {
   SESSION_COOKIE,
   SESSION_TTL_MS,
+  clubStateCookie,
+  findOrLinkClubUser,
   hashPassword,
   hashRecoveryCode,
   hashToken,
@@ -91,6 +94,8 @@ const PRODUCTION = process.env.NODE_ENV === "production"
 const PUBLIC_URL = (process.env.PUBLIC_URL || (PRODUCTION ? "" : "http://localhost:4331")).replace(/\/+$/, "")
 const mail = createMailer({ apiKey: process.env.BREVO_API_KEY, from: process.env.MAIL_FROM || undefined, app: "Noggin" })
 const LINK_TTL_MS = { reset: 60 * 60_000, magic: 15 * 60_000 }
+// Sign in with Futile Club (Club/SSO.md). Needs PUBLIC_URL for the callback address.
+const club = PUBLIC_URL ? createClubSso({ client: "noggin", publicUrl: PUBLIC_URL, clubUrl: process.env.CLUB_URL || undefined }) : null
 
 if (!existsSync(UPLOAD_DIR)) mkdirSync(UPLOAD_DIR, { recursive: true })
 
@@ -878,6 +883,35 @@ async function handleAuth(req, res, url, me) {
     // offer a "create account" tab at all.
     const open = ALLOW_SIGNUP || (await store.countUsers()) === 0
     return json(res, 200, { user: publicUser(me), signupOpen: open })
+  }
+
+  if (route === "club/start" && req.method === "GET") {
+    if (!club) {
+      console.error("[auth] club sign-in needs PUBLIC_URL")
+      res.writeHead(302, { Location: "/?club=failed", "Cache-Control": "no-store" })
+      return res.end()
+    }
+    const { url: to, state } = club.start()
+    res.writeHead(302, { Location: to, "Set-Cookie": clubStateCookie(state, req), "Cache-Control": "no-store" })
+    return res.end()
+  }
+
+  if (route === "club/callback" && req.method === "GET") {
+    const clear = clubStateCookie("", req)
+    try {
+      if (!club) throw new Error("PUBLIC_URL is not set")
+      const player = await club.finish(Object.fromEntries(url.searchParams), parseCookies(req.headers.cookie)[STATE_COOKIE])
+      const open = ALLOW_SIGNUP || (await store.countUsers()) === 0
+      const user = await findOrLinkClubUser(store, player, me, { canCreate: open })
+      const token = newSessionToken()
+      await store.createSession(hashToken(token), user.id, Date.now() + SESSION_TTL_MS)
+      console.log(`[auth] club sign-in for ${user.email}`)
+      res.writeHead(302, { Location: "/", "Set-Cookie": [clear, sessionCookie(token, req)], "Cache-Control": "no-store" })
+    } catch (err) {
+      console.error(`[auth] club sign-in failed: ${err.message}`)
+      res.writeHead(302, { Location: "/?club=failed", "Set-Cookie": clear, "Cache-Control": "no-store" })
+    }
+    return res.end()
   }
 
   if (route === "signup" && req.method === "POST") {

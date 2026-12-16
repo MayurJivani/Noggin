@@ -14,6 +14,7 @@
  */
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto"
 import { promisify } from "node:util"
+import { STATE_COOKIE } from "./club-sso.js"
 
 const scrypt = promisify(scryptCb)
 
@@ -133,8 +134,10 @@ export function parseCookies(header) {
  * signal is the forwarded header — and setting `Secure` unconditionally would
  * make the cookie vanish on a LAN deployment served over http.
  */
+const viaHttps = (req) => (req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim() === "https"
+
 export function sessionCookie(token, req, { clear = false } = {}) {
-  const https = (req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim() === "https"
+  const https = viaHttps(req)
   const bits = [
     `${SESSION_COOKIE}=${clear ? "" : token}`,
     "Path=/",
@@ -144,6 +147,43 @@ export function sessionCookie(token, req, { clear = false } = {}) {
   ]
   if (https) bits.push("Secure")
   return bits.join("; ")
+}
+
+/** The Club sign-in state, for /auth/club only and ten minutes. An empty state clears it. */
+export function clubStateCookie(state, req) {
+  const bits = [`${STATE_COOKIE}=${state}`, "Path=/auth/club", "HttpOnly", "SameSite=Lax", `Max-Age=${state ? 600 : 0}`]
+  if (viaHttps(req)) bits.push("Secure")
+  return bits.join("; ")
+}
+
+/**
+ * The host account for a verified Club player: already linked by `sub`, else
+ * the account signed in on this browser, else the one with the same email,
+ * else a new passwordless one when signups are open. Throws when none fits.
+ */
+export async function findOrLinkClubUser(store, player, me, { canCreate }) {
+  const known = await store.findUserByClubSub(player.sub)
+  if (known) return known
+  const link = async (user) => {
+    if (user.clubSub && user.clubSub !== player.sub) throw new Error(`account ${user.id} is linked to another Club account`)
+    return (await store.updateUser(user.id, { clubSub: player.sub })) ?? user
+  }
+  if (me) return link(me)
+  const email = player.email.trim().toLowerCase()
+  const byEmail = await store.findUserByEmail(email)
+  if (byEmail) return link(byEmail)
+  if (!canCreate) throw new Error(`no account for ${email} and signups are closed`)
+  const user = {
+    id: `u_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`,
+    email,
+    name: String(player.name ?? "").trim().slice(0, 40) || email.split("@")[0],
+    passwordHash: null,
+    recoveryHash: null,
+    clubSub: player.sub,
+    createdAt: Date.now(),
+  }
+  if (!(await store.createUser(user))) throw new Error(`could not create an account for ${email}`)
+  return user
 }
 
 export const publicUser = (user) => (user ? { id: user.id, email: user.email, name: user.name } : null)

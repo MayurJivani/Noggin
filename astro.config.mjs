@@ -10,5 +10,7 @@ export default defineConfig({
   integrations: [react()],
   vite: {
     plugins: [tailwindcss()],
+    // Club sign-in redirects through the page origin (PUBLIC_URL), so dev forwards it to the relay.
+    server: { proxy: { '/auth/club': 'http://localhost:4332' } },
   },
 })

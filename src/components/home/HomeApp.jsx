@@ -88,9 +88,14 @@ export function HomeApp() {
                   Sign out
                 </button>
               ) : (
-                <a href="/host" className="rounded-lg px-3 py-2 text-muted transition-colors hover:text-ink">
-                  Sign in
-                </a>
+                <>
+                  <a href="/auth/club/start" className="hidden rounded-lg px-3 py-2 text-faint transition-colors hover:text-ink sm:inline-block">
+                    Sign in with Futile Club
+                  </a>
+                  <a href="/host" className="rounded-lg px-3 py-2 text-muted transition-colors hover:text-ink">
+                    Sign in
+                  </a>
+                </>
               ))}
           </div>
         </nav>

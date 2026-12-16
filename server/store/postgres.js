@@ -196,8 +196,8 @@ export async function createPostgresStore(url, sql = postgres(url, { max: 8, onn
       // ON CONFLICT DO NOTHING rather than a read-then-write: the unique index
       // on email is the only thing that can settle a race between two signups.
       const rows = await sql`
-        INSERT INTO noggin_users (id, email, name, password_hash, recovery_hash)
-        VALUES (${user.id}, ${user.email}, ${user.name}, ${user.passwordHash}, ${user.recoveryHash ?? null})
+        INSERT INTO noggin_users (id, email, name, password_hash, recovery_hash, club_sub)
+        VALUES (${user.id}, ${user.email}, ${user.name}, ${user.passwordHash ?? null}, ${user.recoveryHash ?? null}, ${user.clubSub ?? null})
         ON CONFLICT (email) DO NOTHING
         RETURNING id
       `
@@ -206,7 +206,7 @@ export async function createPostgresStore(url, sql = postgres(url, { max: 8, onn
 
     async findUserByEmail(email) {
       const rows = await sql`
-        SELECT id, email, name, password_hash, recovery_hash FROM noggin_users WHERE email = ${String(email ?? "").toLowerCase()}
+        SELECT id, email, name, password_hash, recovery_hash, club_sub FROM noggin_users WHERE email = ${String(email ?? "").toLowerCase()}
       `
       return rows[0]
         ? {
@@ -215,6 +215,7 @@ export async function createPostgresStore(url, sql = postgres(url, { max: 8, onn
             name: rows[0].name,
             passwordHash: rows[0].password_hash,
             recoveryHash: rows[0].recovery_hash,
+            clubSub: rows[0].club_sub,
           }
         : null
     },
@@ -225,7 +226,8 @@ export async function createPostgresStore(url, sql = postgres(url, { max: 8, onn
         UPDATE noggin_users SET
           password_hash = COALESCE(${patch.passwordHash ?? null}, password_hash),
           recovery_hash = COALESCE(${patch.recoveryHash ?? null}, recovery_hash),
-          name          = COALESCE(${patch.name ?? null}, name)
+          name          = COALESCE(${patch.name ?? null}, name),
+          club_sub      = COALESCE(${patch.clubSub ?? null}, club_sub)
         WHERE id = ${String(id ?? "")}
         RETURNING id, email, name
       `
@@ -244,7 +246,12 @@ export async function createPostgresStore(url, sql = postgres(url, { max: 8, onn
     },
 
     async findUserById(id) {
-      const rows = await sql`SELECT id, email, name FROM noggin_users WHERE id = ${String(id ?? "")}`
+      const rows = await sql`SELECT id, email, name, club_sub AS "clubSub" FROM noggin_users WHERE id = ${String(id ?? "")}`
+      return rows[0] ?? null
+    },
+
+    async findUserByClubSub(sub) {
+      const rows = await sql`SELECT id, email, name, club_sub AS "clubSub" FROM noggin_users WHERE club_sub = ${String(sub ?? "")}`
       return rows[0] ?? null
     },
 

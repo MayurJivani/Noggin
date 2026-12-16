@@ -7,6 +7,7 @@ import { unlock, sfx } from "../../lib/sfx"
 import { listenForRoom } from "../../lib/knockJoin"
 import { readJson, removeStore, writeJson } from "../../lib/storage"
 import { useWakeLock } from "../../lib/useWakeLock"
+import { useAuth } from "../../lib/useAuth"
 import { Backdrop } from "../ui/Backdrop"
 import { Brand, BrandMark } from "../ui/Brand"
 import { nameOf, onFloor, rowFor } from "../../lib/sides"
@@ -37,6 +38,11 @@ export function PlayerApp() {
   const autoName = params.get("code") ? (params.get("name") ?? "").trim().slice(0, 16) : ""
   const autoJoin = useRef(false)
   const [name, setName] = useState(autoName || (saved.name ?? ""))
+  // Signed in (Futile Club or a host account): offer that name when none is typed yet.
+  const { user } = useAuth()
+  useEffect(() => {
+    if (user?.name) setName((n) => n || user.name.slice(0, 16))
+  }, [user])
   /** The side this phone asked for, on team night. "" = let the host place me. */
   const [teamId, setTeamId] = useState(autoName ? "" : (saved.teamId ?? ""))
   const [joined, setJoined] = useState(false)

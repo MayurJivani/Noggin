@@ -175,10 +175,15 @@ export function SignIn({ auth, what = "host a game" }) {
           </button>
 
           {mode === "login" || signup ? (
-            <div className="flex justify-between gap-3">
-              <LinkButton onClick={() => go("reset")}>Forgot password?</LinkButton>
-              <LinkButton onClick={() => go("magic")}>Email me a sign-in link</LinkButton>
-            </div>
+            <>
+              <div className="flex justify-between gap-3">
+                <LinkButton onClick={() => go("reset")}>Forgot password?</LinkButton>
+                <LinkButton onClick={() => go("magic")}>Email me a sign-in link</LinkButton>
+              </div>
+              <a className="block text-center text-[0.7rem] text-faint transition-colors hover:text-muted" href="/auth/club/start">
+                Sign in with Futile Club
+              </a>
+            </>
           ) : (
             <>
               {emailLink === "reset" && <LinkButton onClick={() => go("forgot")}>Have a recovery code instead?</LinkButton>}
