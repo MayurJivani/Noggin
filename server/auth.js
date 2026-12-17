@@ -170,8 +170,8 @@ export async function findOrLinkClubUser(store, player, me, { canCreate }) {
   }
   if (me) return link(me)
   const email = player.email.trim().toLowerCase()
-  const byEmail = await store.findUserByEmail(email)
-  if (byEmail) return link(byEmail)
+  // Noggin never verified emails, so a matching address proves nothing: sign in here first, then use Club.
+  if (await store.findUserByEmail(email)) throw new Error(`${email} has a Noggin account; sign in to it first to link Club`)
   if (!canCreate) throw new Error(`no account for ${email} and signups are closed`)
   const user = {
     id: `u_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`,

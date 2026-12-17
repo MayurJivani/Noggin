@@ -80,12 +80,13 @@ test("finish refuses a wrong state, a foreign signature and a replayed token", a
   await assert.rejects(club.finish({ state, token: good }, state), /already used/)
 })
 
-test("links by email, then finds by club_sub; creates only when signups are open", async () => {
+test("never links by email alone, finds by club_sub; creates only when signups are open", async () => {
   await store.createUser({ id: "u_host", email: "host@example.com", name: "Host", passwordHash: "x", createdAt: Date.now() })
 
-  const linked = await auth.findOrLinkClubUser(store, await player("sub-host", "Host@Example.com"), null, { canCreate: false })
-  assert.equal(linked.id, "u_host")
-  assert.equal((await store.findUserByClubSub("sub-host")).id, "u_host")
+  await assert.rejects(auth.findOrLinkClubUser(store, await player("sub-host", "Host@Example.com"), null, { canCreate: true }), /sign in to it first/)
+  assert.equal(await store.findUserByClubSub("sub-host"), null)
+  const host = await store.findUserById("u_host")
+  assert.equal((await auth.findOrLinkClubUser(store, await player("sub-host", "host@example.com"), host, { canCreate: false })).id, "u_host")
   assert.equal((await auth.findOrLinkClubUser(store, await player("sub-host", "changed@example.com"), null, { canCreate: false })).id, "u_host")
 
   await assert.rejects(auth.findOrLinkClubUser(store, await player("sub-new", "new@example.com"), null, { canCreate: false }), /signups are closed/)
