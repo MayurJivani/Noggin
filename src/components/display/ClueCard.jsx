@@ -195,7 +195,7 @@ import { CornerVein, VeinLine } from "../ui/Vein"
    * viewport. `max-h-full max-w-full object-contain` is the whole trick: the box
    * above has already worked out how much room is going spare.
    */
-  function Media({ media }) {
+  export function Media({ media }) {
     const src = resolveMediaUrl(media.url)
 
     if (media.kind === "image") {

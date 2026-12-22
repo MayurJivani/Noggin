@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { useCountdown } from "../../lib/useRoom"
+import { resolveMediaUrl } from "../../lib/mediaUrl"
 
 /**
  * The final clue, in your hand.
@@ -117,6 +118,7 @@ export function FinalPanel({ state, me, send }) {
           )}
         </div>
         <p className="mt-1 font-display text-[15px] leading-snug text-ink">{f.prompt}</p>
+        {f.media?.kind === "image" && <img src={resolveMediaUrl(f.media.url)} alt="" className="mt-2 max-h-40 w-full rounded-lg object-contain" />}
         <input
           className="field mt-3 text-center font-display text-lg"
           placeholder="Your answer"

@@ -556,6 +556,21 @@ test("ClueCard hides the question and media when someone buzzed with hideOnBuzz"
   assert.ok(revealedCard.includes("Secret answer"))
 })
 
+test("a tie-break picture is on the big screen before the answer", async () => {
+  const { Tiebreak } = await import("../src/components/display/DisplayStage.jsx")
+  const tiebreak = { round: 1, contenders: ["a", "b"], spent: [] }
+  const clue = { prompt: "What is this?", media: { kind: "image", url: "https://x.test/q.png" }, answer: null, answerMedia: null }
+  const html = render(<Tiebreak state={{ tiebreak, clue, revealed: false, settings: {} }} rows={[]} />)
+  assert.ok(html.includes("https://x.test/q.png"))
+})
+
+test("the final's picture is on the phone while answering", async () => {
+  const { FinalPanel } = await import("../src/components/play/FinalPanel.jsx")
+  const final = { stage: "clue", category: "Art", prompt: "What is this?", media: { kind: "image", url: "https://x.test/q.png" }, players: [{ id: "p1" }] }
+  const html = render(<FinalPanel state={{ final }} me={{ id: "p1" }} send={() => true} />)
+  assert.ok(html.includes("https://x.test/q.png"))
+})
+
 test("the big screen does not hide a nitro clue with hideOnBuzz on", async () => {
   // The nitro's finder holds the buzz, which read as "someone buzzed" and blanked the TV.
   const { clueHiddenOn } = await import("../src/components/display/DisplayStage.jsx")

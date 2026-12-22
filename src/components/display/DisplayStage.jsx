@@ -13,7 +13,7 @@ import { JoinCard } from "../ui/JoinCard"
 import { VeinLine } from "../ui/Vein"
 import { BoardGrid } from "./BoardGrid"
 import { FinalStage, SurveyBoard } from "./FinalStage"
-import { ClueCard } from "./ClueCard"
+import { ClueCard, Media } from "./ClueCard"
 import { ScoreBar } from "./ScoreBar"
 import { BuzzerBanner, BuzzOverlay, NitroSplash, LifelineOverlay, ReactionLayer, TimerRing, useReactions } from "./Overlays"
 
@@ -602,7 +602,7 @@ export const clueHiddenOn = (state) => !state.revealed && !state.wager && !!stat
  * they are — a player still poised over their buzzer during someone else's
  * play-off is the confusion worth spending a whole screen to avoid.
  */
-function Tiebreak({ state, rows }) {
+export function Tiebreak({ state, rows }) {
   const tb = state.tiebreak
   const name = (id) => rows.find((r) => r.id === id)?.name ?? "?"
   const clueHidden = clueHiddenOn(state)
@@ -645,10 +645,21 @@ function Tiebreak({ state, rows }) {
       </p>
       )}
 
+      {!clueHidden && state.clue?.media && (
+        <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+          <Media media={state.clue.media} />
+        </div>
+      )}
+
       {state.revealed && state.clue?.answer && (
         <p className="font-display text-gold brass animate-slam" style={{ fontSize: "max(20px, calc(var(--stage) * 3.6))" }}>
           {state.clue.answer}
         </p>
+      )}
+      {state.revealed && state.clue?.answerMedia && (
+        <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+          <Media media={state.clue.answerMedia} />
+        </div>
       )}
     </div>
   )
