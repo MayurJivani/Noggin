@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Backdrop } from "../ui/Backdrop"
 import { Brand } from "../ui/Brand"
+import { ClubButton } from "../ui/ClubButton"
 import { VeinLine } from "../ui/Vein"
 
 /**
@@ -180,9 +181,7 @@ export function SignIn({ auth, what = "host a game" }) {
                 <LinkButton onClick={() => go("reset")}>Forgot password?</LinkButton>
                 <LinkButton onClick={() => go("magic")}>Email me a sign-in link</LinkButton>
               </div>
-              <a className="block text-center text-[0.7rem] text-faint transition-colors hover:text-muted" href="/auth/club/start">
-                Sign in with Futile Club
-              </a>
+              <ClubButton className="w-full justify-center" />
             </>
           ) : (
             <>

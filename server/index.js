@@ -29,6 +29,8 @@ import { STATE_COOKIE, createClubSso } from "./club-sso.js"
 import {
   SESSION_COOKIE,
   SESSION_TTL_MS,
+  CLUB_NEXT_COOKIE,
+  clubNext,
   clubStateCookie,
   findOrLinkClubUser,
   hashPassword,
@@ -892,21 +894,27 @@ async function handleAuth(req, res, url, me) {
       return res.end()
     }
     const { url: to, state } = club.start()
-    res.writeHead(302, { Location: to, "Set-Cookie": clubStateCookie(state, req), "Cache-Control": "no-store" })
+    const next = encodeURIComponent(clubNext(url.searchParams.get("next")))
+    res.writeHead(302, {
+      Location: to,
+      "Set-Cookie": [clubStateCookie(state, req), clubStateCookie(next, req, CLUB_NEXT_COOKIE)],
+      "Cache-Control": "no-store",
+    })
     return res.end()
   }
 
   if (route === "club/callback" && req.method === "GET") {
-    const clear = clubStateCookie("", req)
+    const clear = [clubStateCookie("", req), clubStateCookie("", req, CLUB_NEXT_COOKIE)]
+    const cookies = parseCookies(req.headers.cookie)
     try {
       if (!club) throw new Error("PUBLIC_URL is not set")
-      const player = await club.finish(Object.fromEntries(url.searchParams), parseCookies(req.headers.cookie)[STATE_COOKIE])
+      const player = await club.finish(Object.fromEntries(url.searchParams), cookies[STATE_COOKIE])
       const open = ALLOW_SIGNUP || (await store.countUsers()) === 0
       const user = await findOrLinkClubUser(store, player, me, { canCreate: open })
       const token = newSessionToken()
       await store.createSession(hashToken(token), user.id, Date.now() + SESSION_TTL_MS)
       console.log(`[auth] club sign-in for ${user.email}`)
-      res.writeHead(302, { Location: "/", "Set-Cookie": [clear, sessionCookie(token, req)], "Cache-Control": "no-store" })
+      res.writeHead(302, { Location: clubNext(cookies[CLUB_NEXT_COOKIE]), "Set-Cookie": [...clear, sessionCookie(token, req)], "Cache-Control": "no-store" })
     } catch (err) {
       console.error(`[auth] club sign-in failed: ${err.message}`)
       res.writeHead(302, { Location: "/?club=failed", "Set-Cookie": clear, "Cache-Control": "no-store" })

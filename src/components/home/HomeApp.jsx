@@ -5,6 +5,7 @@ import { isLoopbackPage } from "../../lib/net"
 import { Avatar } from "../ui/Avatar"
 import { Backdrop } from "../ui/Backdrop"
 import { Brand, BrandMark } from "../ui/Brand"
+import { ClubButton } from "../ui/ClubButton"
 import { VeinLine } from "../ui/Vein"
 import { useAuth } from "../../lib/useAuth"
 
@@ -88,14 +89,9 @@ export function HomeApp() {
                   Sign out
                 </button>
               ) : (
-                <>
-                  <a href="/auth/club/start" className="hidden rounded-lg px-3 py-2 text-faint transition-colors hover:text-ink sm:inline-block">
-                    Sign in with Futile Club
-                  </a>
-                  <a href="/host" className="rounded-lg px-3 py-2 text-muted transition-colors hover:text-ink">
-                    Sign in
-                  </a>
-                </>
+                <a href="/host" className="rounded-lg px-3 py-2 text-muted transition-colors hover:text-ink">
+                  Sign in
+                </a>
               ))}
           </div>
         </nav>
@@ -125,6 +121,8 @@ export function HomeApp() {
                 This is the TV: open the big screen
               </a>
             </div>
+
+            {auth.ready && <ClubButton user={auth.user} className="mt-6" />}
           </motion.div>
 
           <motion.div

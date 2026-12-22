@@ -149,9 +149,14 @@ export function sessionCookie(token, req, { clear = false } = {}) {
   return bits.join("; ")
 }
 
+export const CLUB_NEXT_COOKIE = "club_sso_next"
+
+/** Where to land after Club sign-in: a path on this site, never another origin. */
+export const clubNext = (p) => (typeof p === "string" && p.length <= 512 && /^\/(?![/\\])[\x21-\x7e]*$/.test(p) ? p : "/")
+
 /** The Club sign-in state, for /auth/club only and ten minutes. An empty state clears it. */
-export function clubStateCookie(state, req) {
-  const bits = [`${STATE_COOKIE}=${state}`, "Path=/auth/club", "HttpOnly", "SameSite=Lax", `Max-Age=${state ? 600 : 0}`]
+export function clubStateCookie(state, req, name = STATE_COOKIE) {
+  const bits = [`${name}=${state}`, "Path=/auth/club", "HttpOnly", "SameSite=Lax", `Max-Age=${state ? 600 : 0}`]
   if (viaHttps(req)) bits.push("Secure")
   return bits.join("; ")
 }
@@ -186,4 +191,4 @@ export async function findOrLinkClubUser(store, player, me, { canCreate }) {
   return user
 }
 
-export const publicUser = (user) => (user ? { id: user.id, email: user.email, name: user.name } : null)
+export const publicUser = (user) => (user ? { id: user.id, email: user.email, name: user.name, club: !!user.clubSub } : null)

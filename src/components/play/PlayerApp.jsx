@@ -10,6 +10,7 @@ import { useWakeLock } from "../../lib/useWakeLock"
 import { useAuth } from "../../lib/useAuth"
 import { Backdrop } from "../ui/Backdrop"
 import { Brand, BrandMark } from "../ui/Brand"
+import { ClubButton } from "../ui/ClubButton"
 import { nameOf, onFloor, rowFor } from "../../lib/sides"
 import { BoardGrid } from "../display/BoardGrid"
 import { NitroWait, PausedCard } from "../display/DisplayStage"
@@ -150,6 +151,7 @@ export function PlayerApp() {
         teamId={teamId}
         setTeamId={setTeamId}
         error={error}
+        user={user}
         connecting={joined && !state}
         onJoin={() => {
           unlock() // the join tap is the only guaranteed gesture we get
@@ -187,7 +189,7 @@ export function PlayerApp() {
 /** Haptics where they exist; a no-op everywhere else. */
 const buzz = (pattern) => navigator.vibrate?.(pattern)
 
-function Join({ code, setCode, name, setName, teamId, setTeamId, onJoin, error, connecting }) {
+function Join({ code, setCode, name, setName, teamId, setTeamId, onJoin, error, connecting, user }) {
   const ready = code.trim().length >= 3 && name.trim().length > 0
   /*
     The sides, fetched before joining rather than after.
@@ -423,6 +425,7 @@ function Join({ code, setCode, name, setName, teamId, setTeamId, onJoin, error, 
           {connecting ? "Joining…" : "Join the game"}
         </button>
         {error && <div className="text-center text-[12px] text-bad">{error.message}</div>}
+        <ClubButton user={user} verb="Join" className="w-full justify-center" />
       </form>
 
       <p className="relative z-10 max-w-xs text-center text-[11px] text-faint">

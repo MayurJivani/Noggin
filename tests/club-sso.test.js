@@ -116,6 +116,12 @@ test("relay: start sets the state cookie and sends the browser to Club", async (
   assert.match(cookie, /Path=\/auth\/club; HttpOnly; SameSite=Lax; Max-Age=600/)
 })
 
+test("relay: start keeps a same-site return path, never another origin", async () => {
+  const res = await fetch(`${BASE}/auth/club/start?next=${encodeURIComponent("/play?code=ABCD")}`, { redirect: "manual" })
+  assert.match(res.headers.get("set-cookie"), /club_sso_next=%2Fplay%3Fcode%3DABCD; Path=\/auth\/club;/)
+  for (const bad of ["//evil.test", "/\\evil.test", "https://evil.test", "/a\r\nX: y", undefined]) assert.equal(auth.clubNext(bad), "/")
+})
+
 test("relay: a callback with a bad state goes home flagged, cookie cleared, no session", async () => {
   const res = await fetch(`${BASE}/auth/club/callback?state=aaaaaaaaaaaaaaaaaaaa&token=x.y.z&error=%3Cscript%3E`, {
     redirect: "manual",
