@@ -288,6 +288,17 @@ test("the player is told why joining by sound is missing, rather than left guess
   }
 })
 
+test("a scanned QR only joins this site's own rooms", async () => {
+  const { parseRoomCode } = await import("../src/components/play/QrScanner.jsx")
+  const origin = "https://noggin.futile.studio"
+  assert.equal(parseRoomCode("https://noggin.futile.studio/play?code=ab2c", origin), "AB2C")
+  assert.equal(parseRoomCode(" wxyz ", origin), "WXYZ")
+  assert.equal(parseRoomCode("https://evil.example/play?code=ABCD", origin), null)
+  assert.equal(parseRoomCode("https://noggin.futile.studio/admin?code=ABCD", origin), null)
+  assert.equal(parseRoomCode("https://noggin.futile.studio/play?code=ABCDE", origin), null)
+  assert.equal(parseRoomCode("WIFI:S:home;T:WPA;P:secret;;", origin), null)
+})
+
 // ── Watching from another room ───────────────────────────────────────────────
 
 test("a spectator screen does not pretend to be the room's own", async () => {

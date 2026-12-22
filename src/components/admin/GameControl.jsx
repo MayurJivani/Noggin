@@ -119,7 +119,12 @@ export function GameControl({ state, send, now, requests, code, savedAt, control
             <Toggle
               on={soundBroadcasting}
               onClick={() => setSoundBroadcasting(!soundBroadcasting)}
-              label="Play join tone here"
+              label={
+                <span className="flex items-center gap-2">
+                  Announce by sound
+                  <span className="rounded-full border border-gold-dim px-1.5 text-[9px] font-bold uppercase tracking-wider text-gold">Beta</span>
+                </span>
+              }
               hint={
                 soundBroadcasting
                   ? "This machine's speakers are carrying the code. The big screen does it too, in the lobby."

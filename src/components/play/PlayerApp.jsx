@@ -16,6 +16,7 @@ import { NitroWait, PausedCard } from "../display/DisplayStage"
 import { BuzzOverlay, LifelineOverlay, NitroSplash, ReactionLayer, REACTIONS, TimerRing, useReactions } from "../display/Overlays"
 import { Diagnostics } from "./Diagnostics"
 import { FinalPanel } from "./FinalPanel"
+import { QrScanner } from "./QrScanner"
 import { VeinLine } from "../ui/Vein"
 
 const STORAGE = "noggin.player"
@@ -228,6 +229,7 @@ function Join({ code, setCode, name, setName, teamId, setTeamId, onJoin, error, 
 
   const [listening, setListening] = useState(false)
   const [soundMsg, setSoundMsg] = useState(null)
+  const [scanning, setScanning] = useState(false)
   const rxRef = useRef(null)
 
   /*
@@ -284,7 +286,12 @@ function Join({ code, setCode, name, setName, teamId, setTeamId, onJoin, error, 
     } catch (err) {
       console.warn("[knock] listen failed:", err)
       setListening(false)
-      setSoundMsg("Microphone access denied or unavailable.")
+      // The mic opens before the worklet, so only these two are about permission.
+      setSoundMsg(
+        err?.name === "NotAllowedError" || err?.name === "NotFoundError"
+          ? "Allow the microphone, or scan or type the code."
+          : "The browser refused the audio processor. Reload, or scan or type the code.",
+      )
     }
   }
 
@@ -328,13 +335,34 @@ function Join({ code, setCode, name, setName, teamId, setTeamId, onJoin, error, 
           </div>
         )}
 
-        {isSecure && (
-          <div>
-            {listening ? (
+        {scanning && (
+          <QrScanner
+            onScan={(heard) => {
+              setScanning(false)
+              setCode(heard)
+              setSoundMsg(`Room ${heard} found — put your name in.`)
+            }}
+            onClose={() => setScanning(false)}
+          />
+        )}
+
+        <div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setScanning(!scanning)}
+              className="btn flex-1 py-2 text-xs flex items-center justify-center gap-2 text-muted hover:text-gold"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M8 12h8" />
+              </svg>
+              Scan QR
+            </button>
+            {isSecure && (listening ? (
               <button
                 type="button"
                 onClick={stopListening}
-                className="btn border-gold-dim bg-gold/10 text-gold w-full py-2 text-xs flex items-center justify-center gap-2 animate-pulse"
+                className="btn border-gold-dim bg-gold/10 text-gold flex-1 py-2 text-xs flex items-center justify-center gap-2 animate-pulse"
               >
                 <span className="h-2 w-2 rounded-full bg-gold animate-ping" />
                 Listening for TV sound… (tap to cancel)
@@ -343,17 +371,18 @@ function Join({ code, setCode, name, setName, teamId, setTeamId, onJoin, error, 
               <button
                 type="button"
                 onClick={startListening}
-                className="btn w-full py-2 text-xs flex items-center justify-center gap-2 text-muted hover:text-gold"
+                className="btn flex-1 py-2 text-xs flex items-center justify-center gap-2 text-muted hover:text-gold"
               >
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 00-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
                 </svg>
                 Join by sound
+                <span className="rounded-full border border-gold-dim px-1.5 text-[9px] font-bold uppercase tracking-wider text-gold">Beta</span>
               </button>
-            )}
-            {soundMsg && <div className="text-center text-[11px] text-gold mt-1.5">{soundMsg}</div>}
+            ))}
           </div>
-        )}
+          {soundMsg && <div className="text-center text-[11px] text-gold mt-1.5">{soundMsg}</div>}
+        </div>
 
         <div>
           <div className="label mb-1">Your name</div>
