@@ -193,7 +193,7 @@ The live site runs the GHCR image built by `.github/workflows/image.yml` on ever
 
 ## Notes
 
-- `package.json` pins an `overrides.vite` entry. Astro and `@tailwindcss/vite` otherwise resolve two different major versions of Vite and the CSS build fails; forcing one copy fixes it.
+- `package.json` pins an `overrides.vite` entry. Astro and `@tailwindcss/vite` otherwise resolve two different major versions of Vite and the CSS build fails; forcing one copy fixes it. The `svgo` entry lifts its `css-select` and `css-what` to versions without the open domutils/css-what advisories; svgo 4.1.0 (the latest, pulled in by Astro) still asks for the old ones. Drop it once svgo moves.
 - Everything in `src/styles/global.css` lives inside `@layer base`. Tailwind 4 declares `@layer theme, base, components, utilities`, and an *unlayered* rule beats every layered one regardless of specificity, so a bare `* { padding: 0 }` out there silently defeats every spacing utility in the app. Keep new global rules in a layer.
 
 ## Roadmap

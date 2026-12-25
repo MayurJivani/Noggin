@@ -1,6 +1,6 @@
 # Noggin, as one container: the relay serves the built site, the API and the
 # WebSocket on a single port, so the reverse proxy in front needs one rule.
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 
 # Dependencies first — this layer only rebuilds when the lockfile moves.
@@ -10,7 +10,7 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM node:22-alpine AS runtime
+FROM node:26-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 

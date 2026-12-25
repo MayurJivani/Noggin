@@ -18,21 +18,25 @@
     "loadtest": "node scripts/loadtest.js"
   },
   "dependencies": {
-    "@astrojs/react": "^7.0.1",
-    "@tailwindcss/vite": "^4.3.3",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
-    "astro": "^7.3.8",
-    "motion": "^12.43.0",
-    "postgres": "^3.4.9",
+    "@astrojs/react": "^7.1.11",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "astro": "^7.5.3",
+    "motion": "^15.0.3",
+    "postgres": "^4.3.0",
     "qrcode": "^1.5.4",
-    "react": "^19.2.5",
-    "react-dom": "^19.2.5",
-    "tailwindcss": "^4.3.3",
-    "ws": "^8.20.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "ws": "^8.23.1"
   },
   "overrides": {
-    "vite": "^8.3.1"
+    "vite": "^8.4.6",
+    "svgo": {
+      "css-select": "^7.0.0",
+      "css-what": "^8.1.0"
+    }
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
