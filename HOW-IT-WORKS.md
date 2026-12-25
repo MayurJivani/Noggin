@@ -492,6 +492,25 @@ about to look at their buzzer again. Players see their round-trip time, so
 - The big screen holds no state at all and can be reloaded mid-clue.
 - The host desk rejoins the room code it opened last, rather than minting a new
   one that's already on a projector and in five phones.
+- After a relay restart every phone reconnects at once. Two of them waking the
+  same saved game while the store is still answering used to build two live
+  copies, and whoever joined the first one sat in a room nobody else could see.
+  The second lookup now adopts the room the first one made.
+
+## Guessing a room code
+
+A code is four characters, about a million of them. Nobody mistyping gets near
+that, but a script can walk it, and saved games stay joinable for thirty days.
+So a wrong code costs the caller: sixty misses in ten minutes per address, over
+the socket, `/api/lobby` and `/api/survey` alike, then a short wait. A wrong
+controller key counts the same. Sixty is generous on purpose, because a whole
+party can share one public address. Without an address worth trusting (a LAN
+with no proxy) nothing is counted, the same rule as the sign-in throttle.
+
+Pages also carry `frame-ancestors 'self'`, `X-Frame-Options`, `nosniff` and a
+referrer policy, so another site cannot frame the host desk under a fake
+button. Scripts are not restricted by CSP yet: Astro hydrates islands from
+inline scripts, and a script CSP needs hashes for them.
 
 ## Question Pool and Community Boards
 

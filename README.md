@@ -160,6 +160,7 @@ Copy `.env.example` to `.env`. Everything is optional: with nothing set, Noggin 
 | `NOGGIN_USER_DIR` | `./data/users` | accounts and sessions (file backend) |
 | `NOGGIN_DIST_DIR` | `./dist` | built site the relay serves in production |
 | `NOGGIN_DISCOVERY` | on | `0` stops the background question discovery (Postgres only) |
+| `NOGGIN_SEED` | on | `0` skips loading the starter pool from `server/seed/` at boot (Postgres only) |
 | `PUBLIC_WS_URL` | unset | override the relay origin (tunnels, reverse proxies) |
 
 ## Tests
