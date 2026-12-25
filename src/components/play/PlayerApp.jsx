@@ -123,7 +123,7 @@ export function PlayerApp() {
     onMessage: onReact,
     onError: (e) => {
       setError(e)
-      if (e.code === "no-room" || e.code === "kicked" || (autoJoin.current && !identityRef.current)) setJoined(false)
+      if (e.code === "no-room" || e.code === "rate" || e.code === "kicked" || (autoJoin.current && !identityRef.current)) setJoined(false)
     },
   })
 

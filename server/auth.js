@@ -58,6 +58,9 @@ export const hashToken = (token) => createHash("sha256").update(String(token)).d
 /** Short, shareable, and scoped to one room for one night. */
 export const newControllerKey = () => randomBytes(9).toString("base64url")
 
+/** Constant-time comparison of two secrets; hashing first makes the lengths equal. */
+export const sameSecret = (a, b) => timingSafeEqual(Buffer.from(hashToken(a), "hex"), Buffer.from(hashToken(b), "hex"))
+
 // ── Recovery ─────────────────────────────────────────────────────────────────
 
 /**

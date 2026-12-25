@@ -213,6 +213,20 @@ test("phone a friend is only for whoever has buzzed in", () => {
   assert.deepEqual(kinds(G.grantLifeline(room, "p1", "phone")), ["lifeline-grant"])
 })
 
+test("a lifeline request only names lifelines that exist", () => {
+  const room = setup()
+  G.selectClue(room, 0, 0)
+  G.armBuzzer(room, 1000)
+  G.buzz(room, "p1", 1100)
+  for (const bogus of ["constructor", "__proto__", "toString", "nope"]) {
+    assert.deepEqual(G.requestLifeline(room, "p1", bogus), [], bogus)
+    assert.deepEqual(G.grantLifeline(room, "p1", bogus), [], bogus)
+  }
+  assert.deepEqual(G.requestLifeline(room, "p2", "phone"), [], "not their floor")
+  assert.deepEqual(kinds(G.requestLifeline(room, "p1", "phone")), ["lifeline-request", "timer-hold"])
+  assert.equal(room.players.get("p1").lifelines.phone, 1, "asking spends nothing")
+})
+
 test("phone a friend spends a charge, holds the clock, and shuts the buzzer", () => {
   const room = setup()
   G.selectClue(room, 0, 0)

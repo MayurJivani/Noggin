@@ -29,6 +29,9 @@ export const LIFELINES = {
   phone: { id: "phone", label: "Phone a Friend", seconds: 30 },
 }
 
+// The type arrives from a client, and `LIFELINES["constructor"]` is truthy.
+const lifelineSpec = (type) => (Object.hasOwn(LIFELINES, type) ? LIFELINES[type] : null)
+
 export const DEFAULTS = {
   /** Buzzing before the host arms the buzzer costs you this long. */
   earlyPenaltyMs: 500,
@@ -1709,7 +1712,7 @@ export function holdsFloor(room, playerId) {
 
 export function grantLifeline(room, playerId, type = "phone") {
   const player = room.players.get(playerId)
-  const spec = LIFELINES[type]
+  const spec = lifelineSpec(type)
   if (!player || !spec) return []
   if (!holdsFloor(room, playerId)) return []
   // A team shares one purse, so five phones do not mean five phone calls.
@@ -1735,7 +1738,7 @@ export function grantLifeline(room, playerId, type = "phone") {
 export function startLifeline(room, now = Date.now()) {
   const live = room.lifeline
   if (!live || live.endsAt) return []
-  const spec = LIFELINES[live.type]
+  const spec = lifelineSpec(live.type)
   if (!spec) return []
   live.endsAt = now + spec.seconds * 1000
   room.timer = { kind: "lifeline", duration: spec.seconds, endsAt: live.endsAt }
@@ -1754,9 +1757,18 @@ export function endLifeline(room) {
 /** Give a spent lifeline back — hosts make mistakes. */
 export function restoreLifeline(room, playerId, type) {
   const purse = scorer(room, playerId)
-  if (!purse || !LIFELINES[type]) return []
+  if (!purse || !lifelineSpec(type)) return []
   purse.lifelines[type] = (purse.lifelines[type] ?? 0) + 1
   return [{ kind: "lifeline-restore", playerId, type }]
+}
+
+/** A player asking for a lifeline. Only a signal: the host still grants it. */
+export function requestLifeline(room, playerId, type = "phone") {
+  const player = room.players.get(playerId)
+  const purse = scorer(room, playerId) ?? player
+  if (!player || !lifelineSpec(type) || (purse.lifelines?.[type] ?? 0) <= 0 || !holdsFloor(room, playerId)) return []
+  // The clock stops the moment they ask: the seconds the host takes are not the player's to lose.
+  return [{ kind: "lifeline-request", playerId, type }, ...holdTimer(room)]
 }
 
 // ── Pause ────────────────────────────────────────────────────────────────────

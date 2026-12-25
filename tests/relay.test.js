@@ -2083,6 +2083,49 @@ test("uploads need a session, take media only, and are served inert", async () =
   assert.equal(served.headers.get("x-content-type-options"), "nosniff")
 })
 
+test("guessing room codes is throttled per caller, over HTTP and the socket", async () => {
+  const host = client("host")
+  await host.ready
+  const code = host.identity.code
+  const lobby = (c, ip) => fetch(`http://127.0.0.1:${PORT}/api/lobby?code=${c}`, { headers: { "cf-connecting-ip": ip } })
+  const join = (c, ip) =>
+    new Promise((resolve) => {
+      const ws = new WebSocket(URL, { headers: { "cf-connecting-ip": ip } })
+      ws.on("open", () => ws.send(JSON.stringify({ type: "join", role: "player", code: c, name: "Guesser" })))
+      ws.on("message", (raw) => {
+        const m = JSON.parse(raw.toString())
+        if (m.type === "error" || m.type === "joined") {
+          ws.close()
+          resolve(m.type === "error" ? m.code : "joined")
+        }
+      })
+    })
+
+  assert.equal((await lobby(code, "198.51.100.7")).status, 200, "a right code is never a miss")
+  for (let i = 0; i < 59; i++) assert.equal((await lobby("ZZZZ", "198.51.100.7")).status, 404)
+  assert.equal(await join("ZZZZ", "198.51.100.7"), "no-room", "the 60th miss is still answered")
+  assert.equal((await lobby(code, "198.51.100.7")).status, 429, "over budget, even the right code is refused")
+  assert.equal(await join(code, "198.51.100.7"), "rate")
+  assert.equal(await join(code, "198.51.100.8"), "joined", "another caller is unaffected")
+  host.ws.close()
+})
+
+test("controller keys are compared in constant time, whatever their length", async () => {
+  const { sameSecret } = await import("../server/auth.js")
+  assert.equal(sameSecret("abc", "abc"), true)
+  assert.equal(sameSecret("abc", "abd"), false)
+  assert.equal(sameSecret("abc", "abcdef"), false, "a length mismatch is a false, not a throw")
+  assert.equal(sameSecret("", "abc"), false)
+})
+
+test("pages refuse to be framed and are not sniffed", { skip: !existsSync(path.join(ROOT, "dist")) && "no build" }, async () => {
+  const res = await fetch(`http://127.0.0.1:${PORT}/host`)
+  assert.equal(res.status, 200)
+  assert.match(res.headers.get("content-security-policy") ?? "", /frame-ancestors 'self'/)
+  assert.equal(res.headers.get("x-frame-options"), "SAMEORIGIN")
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff")
+})
+
 test("an oversized socket frame closes that socket, not the server", async () => {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}`, { headers: { origin: `http://127.0.0.1:${PORT}` } })
   ws.on("error", () => {})

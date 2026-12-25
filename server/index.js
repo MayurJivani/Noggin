@@ -41,6 +41,7 @@ import {
   newSessionToken,
   parseCookies,
   publicUser,
+  sameSecret,
   sessionCookie,
   validateCredentials,
   validatePassword,
@@ -158,6 +159,18 @@ const UPLOAD_TYPES = new Set(
  * same-origin access, no sniffing a sound file into HTML.
  */
 const UPLOAD_HEADERS = { "Content-Security-Policy": "sandbox; default-src 'none'; media-src 'self'; img-src 'self'", "X-Content-Type-Options": "nosniff" }
+
+/*
+  Sent with every page. A framed host desk is a clickjacking target (the
+  buttons end games and delete boards), so nothing may frame it. Scripts and
+  styles stay unrestricted: Astro hydrates islands from inline scripts.
+*/
+const PAGE_HEADERS = {
+  "Content-Security-Policy": "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+  "X-Frame-Options": "SAMEORIGIN",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+}
 
 const CORS_BASE = {
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -360,6 +373,7 @@ function serveStatic(req, res, file, status = 200) {
     return
   }
   res.writeHead(status, {
+    ...PAGE_HEADERS,
     "Content-Type": type,
     "Content-Length": size,
     "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
@@ -649,8 +663,8 @@ async function handleRequest(req, res) {
     room that is not open collects nothing.
   */
   if (url.pathname === "/api/survey") {
-    const code = String(url.searchParams.get("code") ?? "").toUpperCase()
-    const room = rooms.get(code) ?? (await resumeRoom(code))
+    const { room, wait } = await guessRoom(req, String(url.searchParams.get("code") ?? "").toUpperCase())
+    if (wait) return tooMany(res, req, wait)
     const survey = room?.board?.survey
 
     if (!room || !survey?.enabled) return json(res, 404, { error: "No survey is open with that code." })
@@ -697,8 +711,8 @@ async function handleRequest(req, res) {
     did not already give.
   */
   if (req.method === "GET" && url.pathname === "/api/lobby") {
-    const code = String(url.searchParams.get("code") ?? "").toUpperCase()
-    const room = rooms.get(code) ?? (await resumeRoom(code))
+    const { room, wait } = await guessRoom(req, String(url.searchParams.get("code") ?? "").toUpperCase())
+    if (wait) return tooMany(res, req, wait)
     if (!room) return json(res, 404, { error: "No game with that code." })
     return json(res, 200, {
       title: room.board.title,
@@ -1199,6 +1213,23 @@ async function resumeRoom(code) {
   return room
 }
 
+/*
+  A room by code, for a caller who proves nothing else. Four characters is about
+  a million codes: out of reach for someone mistyping, not for a script, and
+  every miss also costs a store read. So wrong codes count against the caller,
+  generously, since a whole party can share one public address.
+*/
+const codeMisses = new Throttle({ limit: 60, windowMs: 10 * 60_000 })
+
+async function guessRoom(req, code) {
+  const ip = clientIp(req)
+  const wait = ip ? codeMisses.retryAfter(ip) : 0
+  if (wait) return { wait }
+  const room = rooms.get(code) ?? (await resumeRoom(code))
+  if (!room && ip) codeMisses.fail(ip)
+  return { room }
+}
+
 /** Freeze the room to storage. Returns the summary the host desk shows back. */
 async function persistRoom(room) {
   const saved = await getStore().saveRoom({ ...G.snapshotRoom(room), ownerId: room.ownerId ?? null })
@@ -1629,7 +1660,13 @@ async function handleJoin(ws, meta, msg, req) {
   // A code that isn't live may still be a saved game. Everyone gets the chance
   // to wake one — a player arriving first on resume night shouldn't be told the
   // room doesn't exist just because the host hasn't opened their laptop yet.
-  let room = wanted ? rooms.get(wanted) ?? (await resumeRoom(wanted)) : null
+  let room = null
+  if (role === "host") room = wanted ? rooms.get(wanted) ?? (await resumeRoom(wanted)) : null
+  else if (wanted) {
+    const found = await guessRoom(req, wanted)
+    if (found.wait) return send(ws, { type: "error", code: "rate", message: "Too many wrong codes. Try again in a few minutes." })
+    room = found.room
+  }
 
   // Only the host desk may conjure a *new* room; a phone typing a wrong code
   // should be told so, not dropped into an empty room of its own.
@@ -1647,8 +1684,10 @@ async function handleJoin(ws, meta, msg, req) {
 
   if (role === "controller") {
     const owner = user && room.ownerId === user.id
-    const invited = !!room.controllerKey && controllerKey === room.controllerKey
+    const invited = !!room.controllerKey && sameSecret(controllerKey, room.controllerKey)
     if (!owner && !invited) {
+      const ip = clientIp(req)
+      if (ip) codeMisses.fail(ip)
       return send(ws, { type: "error", code: "auth", message: "This controller link is not valid for that game." })
     }
   }
@@ -2145,13 +2184,8 @@ function handlePlayerMessage(room, meta, msg) {
     case "lifeline:request": {
       // The player asks; the host still has to grant it, so this is a signal,
       // not a mutation. Nothing about the game changes until the host acts.
-      const player = room.players.get(meta.playerId)
-      const type = msg.lifeline ?? "phone"
-      const purse = G.scorer(room, meta.playerId) ?? player
-      if (!player || (purse.lifelines?.[type] ?? 0) <= 0 || !G.holdsFloor(room, meta.playerId)) return
-      // The clock stops the moment they ask: the host still has to grant it,
-      // and the seconds that takes are not the player's to lose.
-      return apply(room, [{ kind: "lifeline-request", playerId: meta.playerId, type }, ...G.holdTimer(room)])
+      const effects = G.requestLifeline(room, meta.playerId, msg.lifeline ?? "phone")
+      return effects.length ? apply(room, effects) : undefined
     }
   }
 }
