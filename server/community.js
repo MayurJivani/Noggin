@@ -256,7 +256,7 @@ export function seedQuestions(dir = new URL("./seed/", import.meta.url)) {
  * shortcut: one lookup per question each boot (~1600), fine at this size; mark the seed version in the DB if it grows 10x.
  */
 export async function seedPool(store) {
-  if (!store.community) return
+  if (!store.community || process.env.NOGGIN_SEED === "0") return
   let added = 0
   for (const q of seedQuestions()) if ((await store.community.addDiscovered(q)) !== "duplicate") added++
   if (added) console.log(`[pool] seeded ${added} starter questions`)

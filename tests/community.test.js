@@ -44,6 +44,7 @@ before(async () => {
       DATABASE_URL: DB,
       NOGGIN_ALLOW_SIGNUP: "1",
       NOGGIN_DISCOVERY: "0",
+      NOGGIN_SEED: "0",
       NOGGIN_UPLOAD_DIR: path.join(dataDir, "uploads"),
     },
     stdio: ["ignore", "ignore", "inherit"],
