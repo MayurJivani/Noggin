@@ -1220,15 +1220,17 @@ async function resumeRoom(code) {
   A room by code, for a caller who proves nothing else. Four characters is about
   a million codes: out of reach for someone mistyping, not for a script, and
   every miss also costs a store read. So wrong codes count against the caller,
-  generously, since a whole party can share one public address.
+  generously, since a whole party can share one public address. A live room is
+  never refused: guessing it costs nothing, and its phones must rejoin.
 */
 const codeMisses = new Throttle({ limit: 60, windowMs: 10 * 60_000 })
 
 async function guessRoom(req, code) {
+  if (rooms.has(code)) return { room: rooms.get(code) }
   const ip = clientIp(req)
   const wait = ip ? codeMisses.retryAfter(ip) : 0
   if (wait) return { wait }
-  const room = rooms.get(code) ?? (await resumeRoom(code))
+  const room = await resumeRoom(code)
   if (!room && ip) codeMisses.fail(ip)
   return { room }
 }

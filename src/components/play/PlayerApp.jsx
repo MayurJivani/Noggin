@@ -202,12 +202,12 @@ function Join({ code, setCode, name, setName, teamId, setTeamId, onJoin, error, 
   const [lobby, setLobby] = useState(null)
   useEffect(() => {
     const wanted = code.trim().toUpperCase()
-    if (wanted.length < 3) {
+    if (wanted.length < 4) {
       setLobby(null)
       return
     }
-    // A typed code arrives one character at a time, and every prefix is a
-    // plausible room. Settle before asking, and ignore an answer that comes
+    // Codes are always four characters, and a shorter one would only spend a
+    // wrong-code miss. Settle before asking, and ignore an answer that comes
     // back after the code has moved on.
     let live = true
     const t = setTimeout(() => {

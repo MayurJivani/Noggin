@@ -504,8 +504,14 @@ that, but a script can walk it, and saved games stay joinable for thirty days.
 So a wrong code costs the caller: sixty misses in ten minutes per address, over
 the socket, `/api/lobby` and `/api/survey` alike, then a short wait. A wrong
 controller key counts the same. Sixty is generous on purpose, because a whole
-party can share one public address. Without an address worth trusting (a LAN
-with no proxy) nothing is counted, the same rule as the sign-in throttle.
+party can share one public address. A room that is already live is never
+refused, so phones rejoining it are not caught by a neighbour's typos; only
+misses and wakes of saved games are gated. Phones only ask `/api/lobby` once
+all four characters are in. On a LAN with no proxy each phone is counted by its
+own address; behind a local proxy with no trusted header nothing is counted, the
+same rule as the sign-in throttle. On loopback `CF-Connecting-IP` is believed
+before `X-Forwarded-For`, which is only safe while the origin is reachable
+solely through the Cloudflare tunnel: anything else in front could forge it.
 
 Pages also carry `frame-ancestors 'self'`, `X-Frame-Options`, `nosniff` and a
 referrer policy, so another site cannot frame the host desk under a fake
