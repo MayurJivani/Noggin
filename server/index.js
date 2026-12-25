@@ -1201,6 +1201,9 @@ async function resumeRoom(code) {
   if (rooms.has(key)) return rooms.get(key)
 
   const snapshot = await getStore().loadRoom(key)
+  // Phones all reconnect at once after a restart; whoever resumed first while
+  // this one waited on the store owns the room, or their seats vanish.
+  if (rooms.has(key)) return rooms.get(key)
   if (!snapshot) return null
 
   const room = Object.assign(G.restoreRoom(key, snapshot), {
