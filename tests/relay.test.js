@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test"
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -100,9 +100,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 /** Long enough for a message to reach the relay and the reply to fan back out. */
 const settle = (ms = 120) => sleep(ms)
 
-function client(role, joinExtra = {}, jar = cookie) {
+function client(role, joinExtra = {}, jar) {
   const privileged = role === "host" || role === "controller"
-  const ws = new WebSocket(URL, privileged ? { headers: { Cookie: jar } } : undefined)
+  const auth = jar ?? (privileged ? cookie : null)
+  const ws = new WebSocket(URL, auth ? { headers: { Cookie: auth } } : undefined)
   const c = { ws, state: null, effects: [], identity: null, errors: [], reacts: [] }
   c.ready = new Promise((resolve) => {
     ws.on("open", () => ws.send(JSON.stringify({ type: "join", role, ...joinExtra })))
@@ -318,14 +319,14 @@ test("a full round, over the wire", async (t) => {
   /*
     The "Alice 2" bug. A first-time phone joins by name alone; a few seconds
     offline later it reconnects while the relay still holds the old socket open.
-    By name alone that is a second Alice. useRoom now resends the id the relay
-    handed back in `joined`, and this pins that the id is what keeps the seat.
+    By name alone that is a second Alice. useRoom now resends the seat token the
+    relay handed back in `joined`, and this pins that the token keeps the seat.
   */
-  await t.test("a reconnect carrying its seat id keeps the seat while the old socket lingers", async () => {
+  await t.test("a reconnect carrying its seat token keeps the seat while the old socket lingers", async () => {
     const carol = client("player", { code, name: "Carol" })
     await carol.ready
     const C = carol.identity.playerId
-    const back = client("player", { code, name: "Carol", playerId: C })
+    const back = client("player", { code, name: "Carol", token: carol.identity.token })
     await back.ready
     await settle()
     assert.equal(back.identity.playerId, C)
@@ -341,7 +342,7 @@ test("a full round, over the wire", async (t) => {
     alice.ws.close()
     await settle(200)
 
-    const alice2 = client("player", { code, name: "Alice", playerId: A })
+    const alice2 = client("player", { code, name: "Alice", token: alice.identity.token })
     await alice2.ready
     await settle()
     assert.equal(alice2.identity.playerId, A)
@@ -878,12 +879,21 @@ test("a player who reloads gets their own seat back", async (t) => {
   host.send("score:adjust", { playerId: A, delta: 700 })
   await settle()
 
-  await t.test("by id, the way a normal reload does", async () => {
+  await t.test("a dropped seat is kept, marked away", async () => {
     alice.ws.close()
     await settle(250)
-    const again = client("player", { code, name: "Alice", playerId: A })
+    const seat = host.state.players.find((p) => p.id === A)
+    assert.ok(seat, "not deleted")
+    assert.equal(seat.connected, false)
+    assert.equal(seat.score, 700)
+    assert.ok(!("token" in seat) && !("tokenHash" in seat), "the token never leaves the relay")
+  })
+
+  await t.test("by token, the way a normal reload does", async () => {
+    const again = client("player", { code, name: "Alice", token: alice.identity.token })
     await again.ready
     assert.equal(again.identity.playerId, A)
+    assert.equal(again.identity.token, alice.identity.token, "same token handed back")
     assert.equal(again.state.players.length, 1, "no second Alice appeared")
     again.ws.close()
     await settle(250)
@@ -923,6 +933,60 @@ test("a second person of the same name gets their own seat, not someone else's",
   const names = host.state.players.map((p) => p.name).sort()
   assert.deepEqual(names, ["Alice", "Alice 2"], "told apart rather than merged")
   assert.equal(host.state.players.find((p) => p.name === "Alice 2").score, 0, "and starts from zero")
+})
+
+test("a seat cannot be taken with the player id everyone can see", async (t) => {
+  const host = client("host")
+  await host.ready
+  const code = host.identity.code
+  const alice = client("player", { code, name: "Alice" })
+  await alice.ready
+  const A = alice.identity.playerId
+  host.send("score:adjust", { playerId: A, delta: 300 })
+  await settle()
+
+  const thief = client("player", { code, name: "Mallory", playerId: A, token: "guess" })
+  await thief.ready
+  await settle()
+  t.after(() => [host, alice, thief].forEach((c) => c.ws.close()))
+
+  assert.notEqual(thief.identity.playerId, A)
+  assert.notEqual(thief.identity.token, alice.identity.token)
+  assert.equal(host.state.players.find((p) => p.id === A).name, "Alice", "Alice keeps her seat")
+  assert.equal(host.state.players.find((p) => p.id === A).score, 300)
+})
+
+test("the same Club account reclaims its seat from another device", async (t) => {
+  const jar = await signUp("clubber@example.com", "correct horse battery")
+  // Link the account the way Club sign-in would, straight in the file store.
+  const dir = path.join(dataDir, "users")
+  const file = readdirSync(dir).map((f) => path.join(dir, f)).find((f) => JSON.parse(readFileSync(f, "utf8")).email === "clubber@example.com")
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), clubSub: "club-42" }))
+
+  const host = client("host")
+  await host.ready
+  const code = host.identity.code
+  const phone = client("player", { code, name: "Dana" }, jar)
+  await phone.ready
+  const D = phone.identity.playerId
+  host.send("score:adjust", { playerId: D, delta: 400 })
+  await settle()
+
+  // Still connected: the account cannot pull the seat out from under itself.
+  const early = client("player", { code, name: "Laptop" }, jar)
+  await early.ready
+  await settle()
+  assert.notEqual(early.identity.playerId, D)
+  early.ws.close()
+  phone.ws.close()
+  await settle(250)
+
+  const laptop = client("player", { code, name: "Dana on laptop" }, jar)
+  await laptop.ready
+  await settle()
+  t.after(() => [host, laptop].forEach((c) => c.ws.close()))
+  assert.equal(laptop.identity.playerId, D, "same seat, found by the Club account")
+  assert.equal(host.state.players.find((p) => p.id === D).score, 400)
 })
 
 test("presses long after the race is decided are not filed as contenders", async (t) => {
@@ -1713,9 +1777,9 @@ test("a phone that reloads keeps one seat, not two", async (t) => {
   host.send("score:adjust", { playerId: seat, delta: 400 })
   await settle()
 
-  await t.test("rejoining with the stored id keeps the seat and the score", async () => {
+  await t.test("rejoining with the stored token keeps the seat and the score", async () => {
     // The reload order: new socket up, *then* the old one closes.
-    const again = client("player", { code, name: "Ann", playerId: seat })
+    const again = client("player", { code, name: "Ann", token: first.identity.token })
     await again.ready
     first.ws.close()
     await settle(300)
@@ -2048,7 +2112,7 @@ test("a phone picks its own side on the way in", async (t) => {
     // Then the phone reloads, still remembering the side it chose.
     bob.ws.close()
     await settle(250)
-    const back = client("player", { code, name: "Bob", playerId: id, teamId: teams[0].id })
+    const back = client("player", { code, name: "Bob", token: bob.identity.token, teamId: teams[0].id })
     await back.ready
     await settle()
     assert.equal(

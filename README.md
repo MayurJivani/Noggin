@@ -147,7 +147,6 @@ Copy `.env.example` to `.env`. Everything is optional: with nothing set, Noggin 
 | `DATABASE_URL` | unset | Postgres connection string; unset means file storage |
 | `NOGGIN_ALLOW_SIGNUP` | unset | `1` reopens registration after the first account |
 | `NOGGIN_PORT` | 4332 | relay port |
-| `NOGGIN_PLAYER_GRACE_MS` | 300000 | how long a dropped player keeps their seat |
 | `NOGGIN_MAX_UPLOAD` | 26214400 | upload ceiling in bytes |
 | `NOGGIN_MAIL_PER_HOUR` | 100 | most reset and sign-in emails sent per hour, across all accounts |
 | `NOGGIN_ROOM_TTL_MS` | 30 days | how long a saved game is kept; `0` keeps everything |

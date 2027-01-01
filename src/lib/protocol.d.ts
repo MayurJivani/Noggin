@@ -79,7 +79,7 @@ export interface RoomState {
 
 /** Client to relay. Every message is `{ type, ...payload }` JSON on one socket. */
 export type ClientMessage =
-  | { type: "join"; role: Role; code?: string; name?: string; playerId?: string; teamId?: string }
+  | { type: "join"; role: Role; code?: string; name?: string; token?: string; teamId?: string }
   | { type: "buzz" }
   | { type: "react"; index: number }
   | { type: "lifeline:request"; lifeline: "phone" }
@@ -92,7 +92,7 @@ export type ClientMessage =
 
 /** Relay to client. */
 export type ServerMessage =
-  | { type: "joined"; code: string; playerId?: string }
+  | { type: "joined"; code: string; playerId?: string; token?: string }
   | { type: "state"; state: RoomState; effects?: { kind: string; playerId?: string; unitId?: string }[] }
   | { type: "react"; id: string; emoji: string; from?: string }
   | { type: "error"; code?: string; message: string }

@@ -2735,6 +2735,9 @@ export function snapshotRoom(room) {
       teamId: p.teamId,
       lifelines: { ...p.lifelines },
       history: p.history ?? [],
+      // Only the digest, so a phone can still resume its seat after a restart.
+      tokenHash: p.tokenHash ?? null,
+      clubSub: p.clubSub ?? null,
     })),
     // Saved whether or not team mode is on, so turning it back off for a night
     // and on again the next does not lose the sides people were put into.
@@ -2791,6 +2794,8 @@ export function restoreRoom(code, snapshot) {
     player.teamId = typeof p.teamId === "string" && room.teams.has(p.teamId) ? p.teamId : null
     player.lifelines = { ...room.settings.lifelines, ...(p.lifelines ?? {}) }
     player.history = Array.isArray(p.history) ? p.history.slice(-HISTORY_LIMIT) : []
+    player.tokenHash = typeof p.tokenHash === "string" ? p.tokenHash : null
+    player.clubSub = typeof p.clubSub === "string" ? p.clubSub : null
     // Nobody is connected yet — their phones have to rejoin.
     player.connected = false
     room.players.set(player.id, player)

@@ -38,7 +38,9 @@ export function PlayerApp() {
   const [code, setCode] = useState((params.get("code") ?? saved.code ?? "").toUpperCase())
   // Shaam links carry ?code=&name= so a player who already joined the party skips the form.
   const autoName = params.get("code") ? (params.get("name") ?? "").trim().slice(0, 16) : ""
-  const autoJoin = useRef(false)
+  // A seat this browser already holds in this room: take it back without the form.
+  const [resume] = useState(() => !!saved.token && !!saved.name && code === saved.code)
+  const autoJoin = useRef(resume)
   const [name, setName] = useState(autoName || (saved.name ?? ""))
   // Signed in (Futile Club or a host account): offer that name when none is typed yet.
   const { user } = useAuth()
@@ -47,7 +49,7 @@ export function PlayerApp() {
   }, [user])
   /** The side this phone asked for, on team night. "" = let the host place me. */
   const [teamId, setTeamId] = useState(autoName ? "" : (saved.teamId ?? ""))
-  const [joined, setJoined] = useState(false)
+  const [joined, setJoined] = useState(resume)
   const [error, setError] = useState(null)
   /** Local echo so the button reacts on touch, not on the round trip. */
   const [pressed, setPressed] = useState(false)
@@ -116,13 +118,14 @@ export function PlayerApp() {
     code,
     name,
     teamId,
-    playerId: saved.playerId,
+    token: saved.token,
     enabled: joined,
     onEffects,
     // Only arrives on no-TV nights: then the phone is the screen. See "react".
     onMessage: onReact,
     onError: (e) => {
       setError(e)
+      if (e.code === "kicked") removeStore(STORAGE)
       if (e.code === "no-room" || e.code === "kicked" || (autoJoin.current && !identityRef.current)) setJoined(false)
     },
   })
@@ -138,7 +141,7 @@ export function PlayerApp() {
   }, [])
 
   useEffect(() => {
-    if (identity?.playerId) writeJson(STORAGE, { playerId: identity.playerId, name, code: identity.code, teamId })
+    if (identity?.playerId) writeJson(STORAGE, { playerId: identity.playerId, token: identity.token, name, code: identity.code, teamId })
   }, [identity, name, teamId])
 
   if (!joined || !state) {

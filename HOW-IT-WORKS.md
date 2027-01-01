@@ -479,9 +479,13 @@ once, since each is a better signal than a timer, and each is the moment someone
 about to look at their buzzer again. Players see their round-trip time, so
 "is it me or the wifi?" has an answer.
 
-- A player who locks their screen or drops off wifi comes back to the same seat,
-  name and score for five minutes. That works from the id their phone remembers,
-  and failing that from their **name**: a cleared browser, a private tab or a
+- A player who locks their screen, closes the tab or drops off wifi comes back to
+  the same seat, name and score, for the whole game: a dropped seat is marked
+  away, never deleted, and only the host's kick removes it. Reopening `/play`
+  resumes on its own from a secret seat token the relay handed that phone, kept
+  in `localStorage` with the room code. The player id is not enough, since every
+  screen in the room can read it. Failing the token, the same Futile Club
+  account or the same **name** reclaims the seat: a cleared browser, a private tab or a
   different phone entirely still gets them their score back, because a name
   matching a seat nobody is sitting in is that person returning. A seat someone
   is *currently* holding is never handed over; a second real Alice becomes

@@ -23,7 +23,7 @@ const SILENCE_LIMIT_MS = 12_000
  * @param {string} [opts.code]      – room code; host may omit to open a new room
  * @param {string} [opts.name]      – player display name
  * @param {string} [opts.teamId]    – the side a joining player picked, if any
- * @param {string} [opts.playerId]  – stable id so a reload keeps its score
+ * @param {string} [opts.token]     – secret seat token so a reload keeps its score
  * @param {string} [opts.key]       – controller key, for driving without an account
  * @param {'desk'|'cards'|'control'} [opts.surface] – which privileged screen this is
  * @param {(effects: any[], state: any) => void} [opts.onEffects]
@@ -31,7 +31,7 @@ const SILENCE_LIMIT_MS = 12_000
  * @param {(msg: any) => void} [opts.onMessage] – anything this hook doesn't model
  * @param {boolean} [opts.enabled]  – hold off connecting until the user is ready
  */
-export function useRoom({ role, code, name, teamId, playerId, key, surface, onEffects, onError, onMessage, enabled = true }) {
+export function useRoom({ role, code, name, teamId, token, key, surface, onEffects, onError, onMessage, enabled = true }) {
   const [state, setState] = useState(null)
   const [connected, setConnected] = useState(false)
   const [identity, setIdentity] = useState(null)
@@ -56,8 +56,8 @@ export function useRoom({ role, code, name, teamId, playerId, key, surface, onEf
 
   const handlers = useRef({})
   handlers.current = { onEffects, onError, onMessage }
-  const joinRef = useRef({ role, code, name, teamId, playerId, key, surface })
-  joinRef.current = { role, code, name, teamId, playerId, key, surface }
+  const joinRef = useRef({ role, code, name, teamId, token, key, surface })
+  joinRef.current = { role, code, name, teamId, token, key, surface }
   /*
     The seat the relay handed us, which beats whatever the page passed in.
 
@@ -93,7 +93,7 @@ export function useRoom({ role, code, name, teamId, playerId, key, surface, onEf
         lastSeen = Date.now()
         setConnected(true)
         const j = joinRef.current
-        ws.send(JSON.stringify({ type: "join", role: j.role, code: j.code, name: j.name, teamId: j.teamId, playerId: seatRef.current ?? j.playerId, key: j.key, surface: j.surface }))
+        ws.send(JSON.stringify({ type: "join", role: j.role, code: j.code, name: j.name, teamId: j.teamId, token: seatRef.current ?? j.token, key: j.key, surface: j.surface }))
 
         // Anything the player did while we were away, if it is still worth
         // saying. Sent after the join so the relay knows who is speaking.
@@ -141,8 +141,8 @@ export function useRoom({ role, code, name, teamId, playerId, key, surface, onEf
           return
         }
         if (msg.type === "joined") {
-          if (msg.playerId) seatRef.current = msg.playerId
-          setIdentity({ playerId: msg.playerId ?? null, code: msg.code, role: msg.role })
+          if (msg.token) seatRef.current = msg.token
+          setIdentity({ playerId: msg.playerId ?? null, token: msg.token ?? null, code: msg.code, role: msg.role })
           return
         }
         if (msg.type === "error") {
