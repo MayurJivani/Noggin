@@ -291,6 +291,18 @@ function HostDesk({ auth }) {
         </div>
       )}
 
+      {state?.players?.filter((p) => p.asking).map((p) => (
+        <div key={p.id} className="relative mx-4 mt-2 flex items-center gap-2 rounded-lg border border-gold-dim bg-black/25 px-3 py-1.5 text-[12px] text-gold">
+          {p.name} wants their seat back
+          <button className="btn btn-gold ml-auto px-1.5 py-0.5 text-[10px]" onClick={() => send("rejoin:allow", { playerId: p.id })}>
+            Allow
+          </button>
+          <button className="btn px-1.5 py-0.5 text-[10px] hover:border-bad hover:text-bad" onClick={() => send("rejoin:deny", { playerId: p.id })}>
+            Deny
+          </button>
+        </div>
+      ))}
+
       <main className="relative mx-auto flex w-full min-h-0 max-w-[2400px] flex-1 flex-col overflow-y-auto p-4">
         {tab === "build" ? (
           <Suspense fallback={<div className="flex flex-1 items-center justify-center text-[13px] text-faint">Opening the builder…</div>}>

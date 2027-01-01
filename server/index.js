@@ -1640,6 +1640,14 @@ async function handleJoin(ws, meta, msg, req) {
     }
   }
 
+  let seat = null
+  if (role === "player") {
+    seat = findSeat(room, msg.token, user?.clubSub ?? null)
+    // A bare name is not proof: that seat waits for the host, and this socket stays out of the room meanwhile.
+    const claim = !seat && [...room.players.values()].find((p) => !occupied(p) && sameName(p.name, playerName(msg)))
+    if (claim) return askForSeat(room, claim, ws, msg)
+  }
+
   meta.user = privileged ? user : null
 
   meta.code = room.code
@@ -1662,14 +1670,28 @@ async function handleJoin(ws, meta, msg, req) {
     room.operators.set(meta.opId, { id: meta.opId, name: meta.opName, surface: meta.surface, since: Date.now() })
   }
 
-  if (role === "player") {
-    let name = String(msg.name ?? "").trim().slice(0, 16) || "Player"
-    const clubSub = user?.clubSub ?? null
-    const seat = findSeat(room, msg.token, name, clubSub)
+  if (role === "player") seatPlayer(room, ws, meta, msg, seat, user?.clubSub ?? null)
+  else {
+    send(ws, { type: "joined", code: room.code, role })
+    console.log(`[ws] ${role} joined ${room.code}`)
+  }
+
+  broadcastRoster(room)
+}
+
+const playerName = (msg) => String(msg.name ?? "").trim().slice(0, 16) || "Player"
+
+/** Put a player in `seat` (theirs, found by token or Club) or in a new one. */
+function seatPlayer(room, ws, meta, msg, seat, clubSub) {
+  const role = "player"
+  {
+    let name = playerName(msg)
     // The token is the seat's secret, handed back so this phone can resume it.
     const token = seat && msg.token && seat.tokenHash === hashToken(msg.token) ? String(msg.token) : newSessionToken()
 
     if (seat) {
+      // Its owner is back, so nobody else's claim on it stands.
+      endRequest(room, seat, "That player is back on their own phone.")
       seat.tokenHash = hashToken(token)
       seat.clubSub ??= clubSub
       seat.connected = true
@@ -1724,12 +1746,39 @@ async function handleJoin(ws, meta, msg, req) {
     }
     send(ws, { type: "joined", playerId: meta.playerId, token, code: room.code, role })
     console.log(`[ws] player ${meta.playerId} joined ${room.code} (${room.players.size} seated)`)
-  } else {
-    send(ws, { type: "joined", code: room.code, role })
-    console.log(`[ws] ${role} joined ${room.code}`)
   }
+}
 
-  broadcastRoster(room)
+/** How long a name claim waits for the host before it is turned down. */
+const REQUEST_MS = Number(process.env.NOGGIN_REJOIN_MS) || 2 * 60_000
+
+/**
+ * A new device asking for a dropped seat by name. The host decides; until then
+ * the socket is in no room and is sent nothing from it.
+ */
+function askForSeat(room, seat, ws, msg) {
+  if (![...room.sockets.values()].some((m) => m.role === "host")) {
+    return send(ws, { type: "error", code: "rejoin-denied", message: "That seat is taken. Use the phone you joined on, or wait for the host." })
+  }
+  if (seat.request) return send(ws, { type: "error", code: "rejoin-denied", message: "Someone already asked for that seat." })
+  const request = { ws, msg }
+  request.timer = setTimeout(() => endRequest(room, seat, "The host did not answer."), REQUEST_MS)
+  request.timer.unref?.()
+  seat.request = request
+  ws.once("close", () => seat.request === request && endRequest(room, seat))
+  send(ws, { type: "error", code: "rejoin-wait", message: `Asked the host to give ${seat.name} their seat back…` })
+  broadcast(room)
+}
+
+/** Drop a seat's pending claim, telling the asker `message` if given. Returns the claim. */
+function endRequest(room, seat, message) {
+  const r = seat.request
+  if (!r) return null
+  clearTimeout(r.timer)
+  seat.request = null
+  if (message) send(r.ws, { type: "error", code: "rejoin-denied", message })
+  broadcast(room)
+  return r
 }
 
 const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase()
@@ -1744,20 +1793,18 @@ const nameTaken = (room, name) => [...room.players.values()].some((p) => sameNam
  * screen in the room can read; matching on the id let anyone take a live seat.
  *
  * The token is gone the moment someone reloads in a private tab, clears their
- * browser, or reconnects from a second device — and a quiz night is full of
- * phones being handed around. So the same Club account, or a name that matches
- * a seat nobody is currently sitting in, is treated as that person coming back.
+ * browser, or reconnects from a second device. The same Club account (read
+ * from the server session, never from anything the page can write) is treated
+ * as that person coming back. A name alone is not: see `askForSeat`.
  *
- * A *connected* seat is never adopted that way: that would let anyone take
- * over a player's score by typing their name.
+ * A *connected* seat is never adopted by Club account.
  */
-function findSeat(room, token, name, clubSub) {
+function findSeat(room, token, clubSub) {
   const seats = [...room.players.values()]
   const hash = token ? hashToken(token) : null
   return (
     (hash && seats.find((p) => p.tokenHash === hash)) ||
     (clubSub && seats.find((p) => !occupied(p) && p.clubSub === clubSub)) ||
-    seats.find((p) => !occupied(p) && sameName(p.name, name)) ||
     null
   )
 }
@@ -2069,7 +2116,24 @@ function handleHostMessage(room, meta, ws, msg) {
       if (p) p.name = String(msg.name ?? "").trim().slice(0, 16) || p.name
       return apply(room, [])
     }
+    case "rejoin:allow":
+    case "rejoin:deny": {
+      if (meta.role !== "host") return
+      const seat = room.players.get(msg.playerId)
+      const allow = msg.type === "rejoin:allow"
+      const r = seat && endRequest(room, seat, allow ? null : "The host said no.")
+      if (!r || !allow) return
+      // A fresh token: the one the old phone holds stops working here.
+      const m = r.ws.nogginMeta
+      m.code = room.code
+      m.role = "player"
+      room.sockets.set(r.ws, m)
+      seatPlayer(room, r.ws, m, { ...r.msg, token: null }, seat, null)
+      return broadcastRoster(room)
+    }
     case "player:kick": {
+      const p = room.players.get(msg.playerId)
+      if (p) endRequest(room, p, "That player was removed from the game.")
       room.players.delete(msg.playerId)
       for (const [sock, m] of room.sockets) {
         if (m.playerId === msg.playerId) {

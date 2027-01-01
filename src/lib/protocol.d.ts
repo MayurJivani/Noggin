@@ -13,6 +13,8 @@ export interface Player {
   name: string
   score: number
   connected: boolean
+  /** Host desk only: a new device asked for this seat by name. */
+  asking?: boolean
   lifelines?: { phone: number }
 }
 

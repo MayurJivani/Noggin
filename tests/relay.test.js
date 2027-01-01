@@ -38,6 +38,8 @@ before(async () => {
       // Signups close after the first account on a real deployment. These tests
       // need several, to prove one host cannot reach another's games.
       NOGGIN_ALLOW_SIGNUP: "1",
+      // A name claim the host ignores runs out in a second here, not two minutes.
+      NOGGIN_REJOIN_MS: "1000",
       // The file backend is the one every machine has. A developer with a
       // DATABASE_URL in their shell must not have their real database used as
       // scratch space by the test suite.
@@ -899,16 +901,97 @@ test("a player who reloads gets their own seat back", async (t) => {
     await settle(250)
   })
 
-  await t.test("and by name, when the id is gone", async () => {
+  let newToken
+  await t.test("by name on a new device only once the host allows it", async () => {
     // A cleared browser, a private tab, or a different phone entirely.
     const fresh = client("player", { code, name: "alice" })
     await fresh.ready
     await settle()
-    assert.equal(fresh.identity.playerId, A, "same seat, matched on the name")
+    assert.equal(fresh.errors.at(-1)?.code, "rejoin-wait", "asked, not seated")
+    assert.equal(fresh.identity, null, "no seat yet")
+    assert.equal(fresh.state, null, "and nothing from the room")
+    assert.equal(host.state.players.find((p) => p.id === A).asking, true, "the desk sees the request")
+
+    host.send("rejoin:allow", { playerId: A })
+    await settle(250)
+    assert.equal(fresh.identity.playerId, A, "same seat")
+    assert.notEqual(fresh.identity.token, alice.identity.token, "with a fresh token")
+    newToken = fresh.identity.token
+    const mine = fresh.state.players.find((p) => p.id === A)
+    assert.equal(mine.score, 700, "with her score intact")
+    assert.deepEqual(mine.lifelines, host.state.players.find((p) => p.id === A).lifelines)
     assert.equal(fresh.state.players.length, 1, "still one Alice")
-    assert.equal(fresh.state.players[0].score, 700, "with her score intact")
+    assert.equal(host.state.players.find((p) => p.id === A).asking, false)
+
+    // The old phone's token is dead: it is a stranger now.
     fresh.ws.close()
     await settle(250)
+    const old = client("player", { code, name: "Mallory", token: alice.identity.token })
+    await old.ready
+    await settle()
+    assert.notEqual(old.identity?.playerId, A, "the revoked token does not resume")
+    old.ws.close()
+    await settle(250)
+  })
+
+  await t.test("the host can say no", async () => {
+    const asker = client("player", { code, name: "Alice" })
+    await asker.ready
+    await settle()
+    host.send("rejoin:deny", { playerId: A })
+    await settle()
+    assert.equal(asker.errors.at(-1)?.code, "rejoin-denied")
+    assert.equal(asker.identity, null)
+    assert.equal(asker.state, null)
+    assert.equal(host.state.players.find((p) => p.id === A).asking, false)
+    // A late Allow after a Deny hands over nothing.
+    host.send("rejoin:allow", { playerId: A })
+    await settle()
+    assert.equal(asker.identity, null)
+    asker.ws.close()
+  })
+
+  await t.test("one request per seat, and it runs out", async () => {
+    const asker = client("player", { code, name: "Alice" })
+    await asker.ready
+    const second = client("player", { code, name: "Alice" })
+    await second.ready
+    await settle()
+    assert.equal(second.errors.at(-1)?.code, "rejoin-denied", "a second asker is turned away")
+    // NOGGIN_REJOIN_MS is short here; two minutes in real life.
+    await sleep(1200)
+    assert.equal(asker.errors.at(-1)?.code, "rejoin-denied", "nobody answered, so no")
+    assert.equal(asker.identity, null)
+    assert.equal(host.state.players.find((p) => p.id === A).asking, false)
+    for (const c of [asker, second]) c.ws.close()
+  })
+
+  await t.test("the owner reconnecting cancels a request", async () => {
+    const asker = client("player", { code, name: "Alice" })
+    await asker.ready
+    await settle()
+    // The seat's owner now is the phone that was allowed in above.
+    const owner = client("player", { code, name: "Alice", token: newToken })
+    await owner.ready
+    await settle()
+    assert.equal(owner.identity.playerId, A)
+    assert.equal(asker.errors.at(-1)?.code, "rejoin-denied")
+    host.send("rejoin:allow", { playerId: A })
+    await settle()
+    assert.equal(asker.identity, null, "an Allow after that changes nothing")
+    for (const c of [asker, owner]) c.ws.close()
+    await settle(250)
+  })
+
+  await t.test("a dropped seat cannot be claimed by name with no host to ask", async () => {
+    host.ws.close()
+    await settle(250)
+    const asker = client("player", { code, name: "Alice" })
+    await asker.ready
+    await settle()
+    assert.equal(asker.errors.at(-1)?.code, "rejoin-denied")
+    assert.equal(asker.identity, null)
+    asker.ws.close()
   })
 })
 
@@ -980,6 +1063,16 @@ test("the same Club account reclaims its seat from another device", async (t) =>
   early.ws.close()
   phone.ws.close()
   await settle(250)
+
+  // A page-writable cookie naming the Club account proves nothing, nor does a made-up session.
+  const forged = client("player", { code, name: "Dana" }, `noggin_session=forged; club=${Buffer.from(JSON.stringify({ sub: "club-42", name: "Dana" })).toString("base64")}`)
+  await forged.ready
+  await settle()
+  assert.equal(forged.identity, null, "no seat from a forged cookie")
+  assert.equal(forged.state, null)
+  assert.equal(forged.errors.at(-1)?.code, "rejoin-wait", "only the host can hand it over")
+  forged.ws.close()
+  await settle()
 
   const laptop = client("player", { code, name: "Dana on laptop" }, jar)
   await laptop.ready
@@ -1799,10 +1892,13 @@ test("a phone that reloads keeps one seat, not two", async (t) => {
   // shut but whose close event has not been processed yet — a real window, but
   // one I could not pin down deterministically from a test client, so it is a
   // defensive improvement rather than a proven one.
-  await t.test("rejoining by name alone, for a private tab or blocked storage", async () => {
+  await t.test("rejoining by name alone, for a private tab or blocked storage, once the host allows it", async () => {
     const back = client("player", { code, name: "Ann" })
     await back.ready
     await settle()
+    host.send("rejoin:allow", { playerId: seat })
+    await settle(250)
+    assert.equal(back.identity.playerId, seat)
     assert.equal(host.state.players.length, 1, "no second seat")
     assert.equal(host.state.players[0].name, "Ann", 'and no "Ann 2"')
     assert.equal(host.state.players[0].score, 400, "the score came back with them")

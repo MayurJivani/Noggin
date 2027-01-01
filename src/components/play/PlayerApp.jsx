@@ -126,7 +126,7 @@ export function PlayerApp() {
     onError: (e) => {
       setError(e)
       if (e.code === "kicked") removeStore(STORAGE)
-      if (e.code === "no-room" || e.code === "kicked" || (autoJoin.current && !identityRef.current)) setJoined(false)
+      if (e.code === "no-room" || e.code === "kicked" || e.code === "rejoin-denied" || (autoJoin.current && !identityRef.current && e.code !== "rejoin-wait")) setJoined(false)
     },
   })
 

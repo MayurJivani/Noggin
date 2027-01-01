@@ -485,11 +485,18 @@ about to look at their buzzer again. Players see their round-trip time, so
   resumes on its own from a secret seat token the relay handed that phone, kept
   in `localStorage` with the room code. The player id is not enough, since every
   screen in the room can read it. Failing the token, the same Futile Club
-  account or the same **name** reclaims the seat: a cleared browser, a private tab or a
-  different phone entirely still gets them their score back, because a name
-  matching a seat nobody is sitting in is that person returning. A seat someone
-  is *currently* holding is never handed over; a second real Alice becomes
-  "Alice 2" rather than inheriting the first one's points.
+  account reclaims the seat, read from the server session that Club sign-in
+  set, never from anything the page can write. The same **name** alone only
+  asks: a cleared browser, a private tab or a different phone can still get
+  their score back, but anyone who knows the code and a dropped player's name
+  could type it too. So the host desk gets "Alice wants their seat back" with
+  Allow and Deny. Until then the asking phone is in no room and is sent
+  nothing. Allow hands over the seat with a fresh token, so the old one stops
+  working. Deny, two minutes without an answer, the owner reconnecting, or a
+  kick all end the request; one request per seat at a time. With no host desk
+  open, a name claim is refused outright. A seat someone is *currently*
+  holding is never handed over; a second real Alice becomes "Alice 2" rather
+  than inheriting the first one's points.
 - The host desk reopens the game it was last on. Its address carries the room
   code, so a reload rejoins rather than starting again. New games only ever
   come from **+ Start a new game**.

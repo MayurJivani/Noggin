@@ -3074,6 +3074,8 @@ export function projectState(room, role, viewerId = null) {
           teamId: room.settings.teams ? (p.teamId ?? null) : null,
           score: unit.score,
           connected: p.connected,
+          // Someone on a new device asked for this seat by name. The desk decides.
+          asking: privileged ? !!p.request : undefined,
           // Self-reported round-trip, for the phone's own benefit.
           rtt: p.rtt ?? null,
           // What the relay measured, with its own pings. This is the number
