@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS, makeBoard } from "../../lib/board"
 import { readJson, readStore, removeStore, writeJson, writeStore } from "../../lib/storage"
 import { getRelayOrigin } from "../../lib/mediaUrl"
 import { displayUrl, podiumsUrl, putBoard, scoresUrl, watchUrl } from "../../lib/net"
+import { onParty, partyRows } from "../../lib/party"
 import { Backdrop } from "../ui/Backdrop"
 import { BrandMark } from "../ui/Brand"
 import { LastCorrect, Operators } from "../ui/Operators"
@@ -119,6 +120,7 @@ function HostDesk({ auth }) {
       setRoomsVersion((v) => v + 1)
     }
     writeStore(STORAGE + ".code", identity.code)
+    onParty((fp) => fp.isHost && fp.room(identity.code))
 
     /*
       Take `?new=1` out of the address bar the moment the room exists.
@@ -170,6 +172,30 @@ function HostDesk({ auth }) {
     }
     adopted.current = true
   }, [state?.rawBoard, board.id])
+
+  // Futile Party's host buttons drive the desk's own pause and reset.
+  useEffect(() => {
+    onParty((fp) => {
+      if (!fp.isHost) return
+      fp.caps(["pause", "resume", "restart"])
+      fp.on("pause", () => send("game:pause"))
+      fp.on("resume", () => send("game:resume"))
+      fp.on("restart", () => send("game:reset"))
+    })
+  }, [send])
+
+  // shortcut: a desk reloaded on an ended game reports it again; key it by room in sessionStorage if the party double-counts.
+  const reported = useRef(false)
+  useEffect(() => {
+    if (!state) return
+    if (state.phase !== "ended") {
+      reported.current = false
+      return
+    }
+    if (reported.current) return
+    reported.current = true
+    window.FutileParty?.results(partyRows(state), { rounds: state.board.roundCount, highlights: [], over: true })
+  }, [state?.phase])
 
   // Once a game is under way the desk is more useful than the builder.
   const started = state && state.phase !== "lobby"

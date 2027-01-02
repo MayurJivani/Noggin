@@ -8,6 +8,7 @@ import { listenForRoom } from "../../lib/knockJoin"
 import { readJson, removeStore, writeJson } from "../../lib/storage"
 import { useWakeLock } from "../../lib/useWakeLock"
 import { useAuth } from "../../lib/useAuth"
+import { onParty } from "../../lib/party"
 import { Backdrop } from "../ui/Backdrop"
 import { Brand, BrandMark } from "../ui/Brand"
 import { ClubButton } from "../ui/ClubButton"
@@ -138,6 +139,15 @@ export function PlayerApp() {
       autoJoin.current = true
       setJoined(true)
     }
+    // Sent from a Futile Party: its name is the seat, so join once without the form.
+    onParty((fp) => {
+      if (!fp.active || !fp.name || autoJoin.current) return
+      setName(fp.name.trim().slice(0, 16))
+      if (code.trim().length >= 3) {
+        autoJoin.current = true
+        setJoined(true)
+      }
+    })
   }, [])
 
   useEffect(() => {
